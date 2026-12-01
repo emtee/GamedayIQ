@@ -2,44 +2,141 @@ import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 const browser = await chromium.launch({ channel: "chrome" });
 try {
-  const page = await browser.newPage({
-    viewport: { width: 390, height: 844 },
-    isMobile: true,
-    hasTouch: true,
-  });
-  const errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto("http://127.0.0.1:8765");
-  const click = (name) =>
-    page.getByRole("button", { name, exact: false }).last().click();
-  await click("Teach me fantasy football");
-  await click("Try a practice lineup");
-  await click("Start Alex Lane");
-  await page.getByText(/Lane fits the goal/).waitFor();
-  await click("Import roster");
-  await click("Use practice roster");
-  await click("Review players");
-  await click("Confirm reviewed roster");
-  await page.getByText(/3 players across 2 positions/).waitFor();
-  await click("My roster");
-  await page.getByText("3 players", { exact: true }).waitFor();
-  await click("Players");
-  await page.getByPlaceholder(/Justin Jefferson/).fill("Justin Jefferson");
-  await click("Justin Jefferson");
-  await page.getByText("Recent PPR points").waitFor();
-  await click("Discuss Justin Jefferson");
-  await page.getByText(/Observed results from nflverse/).waitFor();
-  await click("My session");
-  await page.getByLabel("Appearance").selectOption("light");
-  await page.reload();
-  assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
-  assert.ok(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-  );
-  assert.deepEqual(errors, []);
-  console.log("390 × 844 Chrome journeys passed");
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 1440, height: 900 },
+  ]) {
+    // Each viewport gets an isolated cookie jar and disposable test profile.
+    const context = await browser.newContext({
+      viewport,
+      locale: "en-US",
+      isMobile: viewport.width < 600,
+      hasTouch: viewport.width < 600,
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(10000);
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto("http://127.0.0.1:8765");
+    const click = (name) =>
+      page.getByRole("button", { name, exact: true }).click();
+    const select = (name, value) =>
+      page.getByRole("combobox", { name, exact: true }).selectOption(value);
+    await click("My session");
+    const profileId = async () => {
+      const text = await page.getByText(/Profile ID ·/).textContent();
+      return text.match(/[a-f0-9]{32}/)[0];
+    };
+    const guest = await profileId();
+    await page.reload();
+    await click("My session");
+    assert.equal(await profileId(), guest, "guest continuity after reload");
+    await click("Close");
+    await page
+      .getByRole("button", { name: /Teach me fantasy football/ })
+      .click();
+    await click("Try a practice lineup");
+    await click("Start Alex Lane");
+    await page.getByText(/Lane fits the goal/).waitFor();
+    await click("Import roster");
+    await page
+      .getByLabel("Player rows")
+      .fill(
+        "WR | Justin Jefferson | starter\nWR | Ja'Marr Chase | bench\nRB | Saquon Barkley | starter",
+      );
+    await select("Scoring", "PPR");
+    await click("Review players");
+    await click("Confirm reviewed roster");
+    await page.getByText(/3 players across 2 positions/).waitFor();
+    await page
+      .getByText("Compare one open lineup slot", { exact: true })
+      .click();
+    await page.getByText(/Use your own point estimates for this week/).waitFor();
+    await select("Player 2", { label: "Ja'Marr Chase" });
+    for (const [name, value] of Object.entries({
+      low0: "10",
+      high0: "18",
+      low1: "6",
+      high1: "25",
+    })) {
+      await page.locator(`[name="${name}"]`).fill(value);
+    }
+    await page.getByLabel(/I checked that both players/).check();
+    await click("Compare players");
+    await page.getByText(/Justin Jefferson is the steadier choice/).waitFor();
+    await click("My roster");
+    await page.getByText("3 players", { exact: true }).waitFor();
+    await click("Players");
+    await page.getByPlaceholder(/Justin Jefferson/).fill("Justin Jefferson");
+    await page.getByRole("button", { name: /WR Justin Jefferson/ }).click();
+    await page.getByRole("heading", { name: "Recent PPR points" }).waitFor();
+    const provenance = page.getByText(/Observed results · .*Stats snapshot/);
+    await provenance.waitFor();
+    assert.match(
+      await provenance.textContent(),
+      /nflverse.*Stats snapshot\s+\w+ \d+, \d{4}/i,
+    );
+    await click("Discuss Justin Jefferson");
+    await page.getByText(/Observed results from nflverse/).waitFor();
+    await click("My session");
+    await select("Appearance", "light");
+    await page.reload();
+    await page.locator('html[data-theme="light"]').waitFor();
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    );
+    await click("My session");
+    assert.equal(await profileId(), guest);
+    await select("Appearance", "dark");
+    await page.reload();
+    await page.locator('html[data-theme="dark"]').waitFor();
+    await click("My session");
+    await click("Save this profile");
+    const recovery = await page.locator("code").textContent();
+    assert.equal(
+      await profileId(),
+      guest,
+      "first save retains guest profile ID",
+    );
+    await click("Sign out");
+    await page
+      .getByRole("button", { name: "Save this profile", exact: true })
+      .waitFor();
+    assert.notEqual(await profileId(), guest);
+    await page.getByLabel("Recovery key", { exact: true }).fill(recovery);
+    await click("Resume saved profile");
+    await click("My roster");
+    await page.getByText("3 players", { exact: true }).waitFor();
+    await click("Saved profile");
+    assert.equal(
+      await profileId(),
+      guest,
+      "recovery restores original profile",
+    );
+    await click("Delete my data");
+    await click("Confirm deletion");
+    await page
+      .getByRole("button", { name: "Save this profile", exact: true })
+      .waitFor();
+    assert.notEqual(await profileId(), guest);
+    await page.getByLabel("Recovery key", { exact: true }).fill(recovery);
+    await click("Resume saved profile");
+    await page
+      .getByRole("alert")
+      .filter({ hasText: "not recognized" })
+      .waitFor();
+    await click("My roster");
+    await page
+      .getByRole("button", { name: "Import my roster", exact: true })
+      .waitFor();
+    assert.deepEqual(errors, []);
+    console.log(
+      `${viewport.width} × ${viewport.height} Chrome journeys passed`,
+    );
+    await context.close();
+  }
 } finally {
   await browser.close();
 }
