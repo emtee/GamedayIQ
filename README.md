@@ -15,6 +15,12 @@ npm start
 
 Open [GameDayIQ locally](http://127.0.0.1:8765/). For the mobile smoke, leave the server running and execute `npm run test:browser` with Google Chrome installed. The server binds to loopback and stores private data in the ignored `gameday.sqlite` file. Set `GAMEDAY_DB` to choose a different path. The standalone fieldbook is an educational offline preview.
 
+### macOS startup and Google sign-in
+
+An npm failure at `uv_cwd` occurs while Node resolves the shell directory. Open a fresh terminal, run `cd ~`, then enter the checkout again. Verify access with `/bin/pwd -P` and `node -p 'process.cwd()'`. If either is denied for this Documents checkout, enable Documents Folder for the terminal host under System Settings → Privacy & Security → Files & Folders. Quit and reopen that host. `./Start-GameDayIQ.command` installs missing dependencies, builds and starts the server on the existing database. The managed development terminal separately denies TCP listeners.
+
+For optional SSO, configure Branding and Audience in Google Auth Platform, add any external test users while in Testing, and create a Web application under Clients. Register `http://localhost` and `http://localhost:8765` as JavaScript origins. Start with `GOOGLE_CLIENT_ID='your-web-client-id' ./Start-GameDayIQ.command` and open the localhost spelling in the browser. Google returns the credential to a JavaScript callback. Use the same browser origin for guest activity and sign-in to preserve its cookie. [Google setup](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)
+
 ### What works
 
 - **Guest continuity and authentication.** A random 128-bit public profile ID identifies the manager independently of a 256-bit session bearer. SQLite stores a digest of the bearer. HTTP-only same-site cookies expire after seven days. A recovery key or Google sign-in saves the profile. First Google sign-in preserves the same profile ID and roster, rotates the session and revokes previous guest recovery credentials. Returning Google sign-ins resume the matching account by provider subject. Users can export and delete their context.

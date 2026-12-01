@@ -382,7 +382,7 @@ export function createHandler(app, port) {
         "Content-Type": type,
         "Cache-Control": "no-store",
         "X-Content-Type-Options": "nosniff",
-        "Referrer-Policy": "no-referrer",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
         "X-Frame-Options": "DENY",
       });
       res.end(body);
