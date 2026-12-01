@@ -8,15 +8,16 @@ import { resolve, extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { empty, transition } from "./src/session.js";
 
+import {migrate, catalog, contextAnswer} from "./backend/database.js";
+import {googleSubject, sleeperDraft, classify} from "./backend/providers.js";
+const verifiedLogin = Symbol("verified Google identity");
 const hash = (s) => createHash("sha256").update(s).digest("hex");
 const token = () => randomBytes(32).toString("hex");
 const failure = (message, status = 400) =>
   Object.assign(Error(message), { status });
-export function service(filename = "gameday.sqlite") {
+export function service(filename = "gameday.sqlite", {verifyGoogle=googleSubject,clientId=process.env.GOOGLE_CLIENT_ID,sleeperEnabled=process.env.SLEEPER_AUTHORIZED==="1",request=fetch}={}) {
   const db = new DatabaseSync(filename);
-  db.exec(
-    "PRAGMA foreign_keys=ON; CREATE TABLE IF NOT EXISTS profiles(id INTEGER PRIMARY KEY,recovery TEXT UNIQUE,state TEXT NOT NULL); CREATE TABLE IF NOT EXISTS sessions(key TEXT PRIMARY KEY, owner INTEGER REFERENCES profiles(id) ON DELETE CASCADE, expires INTEGER); CREATE TABLE IF NOT EXISTS metrics(day TEXT, event TEXT, count INTEGER, PRIMARY KEY(day,event));",
-  );
+  migrate(db);
   const limits = new Map();
   function session(owner) {
     const key = token();
@@ -29,7 +30,7 @@ export function service(filename = "gameday.sqlite") {
       "gdiq=" + key + "; HttpOnly; SameSite=Strict; Path=/; Max-Age=604800"
     );
   }
-  function handle({ action, data = {}, cookie = "", ip = "local" }) {
+  function handle({ action, data = {}, cookie = "", ip = "local", verified, routeIntent }) {
     const minute = Math.floor(Date.now() / 60000);
     if (limits.get("minute") !== minute) {
       limits.clear();
@@ -60,7 +61,7 @@ export function service(filename = "gameday.sqlite") {
       if (action !== "state")
         throw failure("Open or reload the companion to start a session.", 401);
       db.exec(
-        "DELETE FROM sessions WHERE expires < unixepoch('subsec')*1000; DELETE FROM profiles WHERE recovery IS NULL AND id NOT IN (SELECT owner FROM sessions)",
+        "DELETE FROM sessions WHERE expires < unixepoch('subsec')*1000; DELETE FROM profiles WHERE recovery IS NULL AND id NOT IN (SELECT owner FROM identities) AND id NOT IN (SELECT owner FROM sessions)",
       );
       const result = db
         .prepare("INSERT INTO profiles(state) VALUES(?)")
@@ -71,6 +72,30 @@ export function service(filename = "gameday.sqlite") {
         recovery: null,
       };
       setCookie = session(profile.id);
+    }
+    const id=()=>db.prepare("SELECT public_id FROM profiles WHERE id=?").get(profile.id).public_id;
+    const linked=()=>!!db.prepare("SELECT owner FROM identities WHERE owner=?").get(profile.id);
+    if(action==="catalog")return catalog(db,data);
+    if(action==="challenge"){
+      if(!clientId)throw failure("Google sign-in requires a configured Web client ID.",503);
+      const nonce=token();
+      db.prepare("INSERT OR REPLACE INTO challenges VALUES(?,?,?)").run(key,nonce,Date.now()+300000);
+      return {nonce,clientId};
+    }
+    if(action==="login"){
+      if(verified!==verifiedLogin)throw failure("Credential verification required.",401);
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        const consumed=db.prepare("DELETE FROM challenges WHERE session_key=? AND nonce=? AND expires>?").run(key,data.nonce,Date.now());
+        if(!consumed.changes)throw failure("Request a new sign-in challenge.",401);
+        const existing=db.prepare("SELECT p.* FROM identities i JOIN profiles p ON p.id=i.owner WHERE i.subject=?").get(data.subject);
+        if(linked()&&existing?.id!==profile.id)throw failure("Sign out before switching accounts.",409);
+        if(existing)profile=existing;
+        else db.prepare("INSERT INTO identities VALUES(?,?)").run(data.subject,profile.id);
+        db.prepare("DELETE FROM sessions WHERE key=?").run(key);
+        setCookie=session(profile.id);
+        db.exec("COMMIT");
+      }catch(e){db.exec("ROLLBACK");throw e;}
     }
     let state = JSON.parse(profile.state);
     if (action === "save") {
@@ -83,7 +108,7 @@ export function service(filename = "gameday.sqlite") {
         profile.id,
       );
     } else if (action === "delete" || action === "logout") {
-      if (action === "delete" || !profile.recovery)
+      if (action === "delete" || (!profile.recovery && !linked()))
         db.prepare("DELETE FROM profiles WHERE id=?").run(profile.id);
       else db.prepare("DELETE FROM sessions WHERE key=?").run(key);
       return {
@@ -91,8 +116,16 @@ export function service(filename = "gameday.sqlite") {
         saved: false,
         setCookie: "gdiq=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0",
       };
-    } else if (!["state", "resume", "ocr"].includes(action)) {
+    } else if (!["state", "resume", "ocr","login","authorize"].includes(action)) {
       state = transition(state, action, data);
+      if(action==="chat"){
+        const message=state.messages.at(-1);
+        const direct=contextAnswer(db,data.question,state.team);
+        if(direct)message.reply=direct;
+        else if(routeIntent&&routeIntent!==data.question&&message.reply.text.startsWith("I can explain")){
+          message.reply=contextAnswer(db,routeIntent,state.team)||transition({...state,messages:state.messages.slice(0,-1)},"chat",{question:routeIntent}).messages.at(-1).reply;
+        }
+      }
       db.prepare("UPDATE profiles SET state=? WHERE id=?").run(
         JSON.stringify(state),
         profile.id,
@@ -101,9 +134,31 @@ export function service(filename = "gameday.sqlite") {
     db.prepare(
       "INSERT INTO metrics VALUES(date('now'),?,1) ON CONFLICT(day,event) DO UPDATE SET count=count+1",
     ).run(action);
-    return { state, saved: !!profile.recovery, setCookie, recovery };
+    return { state, saved: !!profile.recovery || linked(), profileId:id(), googleEnabled:!!clientId, googleLinked:linked(), sleeperEnabled, setCookie, recovery };
   }
-  return { handle, close: () => db.close() };
+  async function dispatch(ctx){
+    if(ctx.action==="login"){
+      handle({...ctx,action:"authorize"});
+      const key=hash(/(?:^|;\s*)gdiq=([a-f0-9]{64})(?:;|$)/.exec(ctx.cookie||"")?.[1]||"");
+      const challenge=db.prepare("SELECT nonce FROM challenges WHERE session_key=? AND expires>?").get(key,Date.now());
+      if(!challenge)throw failure("Request a fresh sign-in challenge.",401);
+      let subject;
+      try{subject=await verifyGoogle(ctx.data.credential,challenge.nonce,{audience:clientId});}catch{throw failure("Google could not verify the sign-in. Retry.",401);}
+      return handle({...ctx,verified:verifiedLogin,data:{subject,nonce:challenge.nonce}});
+    }
+    if(ctx.action==="sleeper"){
+      handle({...ctx,action:"authorize"});
+      if(!sleeperEnabled)throw failure("Sleeper import is awaiting data-use permission. Paste your roster to continue.",503);
+      return sleeperDraft(ctx.data,id=>db.prepare("SELECT name,position FROM nfl_players WHERE id=?").get(id),request);
+    }
+    if(ctx.action==="chat"&&process.env.OLLAMA_MODEL){
+      handle({...ctx,action:"authorize"});
+      if(typeof ctx.data.question!=="string"||ctx.data.question.length>1200)throw failure("Invalid question.");
+      return handle({...ctx,routeIntent:await classify(ctx.data.question,request)});
+    }
+    return handle(ctx);
+  }
+  return { handle, dispatch, close: () => db.close() };
 }
 async function ocr(buffer) {
   const png = buffer
@@ -227,7 +282,7 @@ export function createHandler(app, port) {
       }
       if (!data || typeof data !== "object" || Array.isArray(data))
         throw failure("Invalid request.");
-      const { setCookie, ...result } = app.handle({ ...context, action, data });
+      const { setCookie, ...result } = await app.dispatch({ ...context, action, data });
       if (setCookie) res.setHeader("Set-Cookie", setCookie);
       send(200, JSON.stringify(result));
     } catch (err) {

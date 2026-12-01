@@ -18,3 +18,6 @@ Managers can compare two confirmed, same-position players using their own point 
 Verified a clean locked install, production build, nine Node tests (rules, privacy and React/Ionic controls), and two real HTTP integration tests (including successful local image OCR). The HTTP tests start the application in a separate process, exercise HTTP over an inherited connected socket and stop it. Rendered-control tests use a simulated DOM. No visual viewport or physical-device acceptance is claimed.
 
 The managed terminal denied binding a TCP port. Chrome exited during launch, and the integrated browser disallowed local file URLs. No web server remains listening. Run the browser smoke with the server listening to finish viewport acceptance. SSH port 22 was denied before host identification; server capacity and remote deployment remain pending. Local history starts at 209668a, followed by 01eff63 and 2d342d3. No remote push or release tag.
+
+### 2026-12-02 · Data and identity
+Applied schema migration 1 to the existing local database. Backfilled random public profile identifiers and imported a 2026 nflverse-derived snapshot of 866 players, 3,783 weekly lines and 272 scheduled games. Added source timestamps and transactional refresh, Google credential verification and an authorization-gated Sleeper importer.

@@ -239,3 +239,7 @@ These are working candidates, not a final brand selection. Keep the project unde
 
 ### Initial autonomous implementation instruction
 Use this requirements document as the source of truth. Inspect the repository, initialize or reconcile README.md and VERSIONS.md, then autonomously implement the smallest coherent end-to-end MVP. Keep moving through implementation, testing and debugging until the prototype runs locally and its core user journeys have been exercised and verified. Make sensible reversible decisions without waiting for approval; document them and work around noncritical blockers. Do not spend money, expose secrets, use unauthorized data or deploy publicly without authorization. If a dependency is unavailable, use a clearly labeled local fallback and record the limitation. Keep both documentation files current and finish with the local URL, reproducible commands, test evidence, remaining blockers and next steps. If execution limits prevent completion, leave a working checkpoint and explicit resume instructions.
+
+## December 2 product update
+
+The founder selected **GameDayIQ — Your game. Your edge.** Retain the chat-first home, add system/light/dark appearance, and make roster and player statistics reachable directly. The application now stores observed NFL facts separately from private manager context. Source metadata and snapshot provenance are in [data/README.md](data/README.md).
