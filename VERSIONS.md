@@ -21,3 +21,10 @@ The managed terminal denied binding a TCP port. Chrome exited during launch, and
 
 ### 2026-12-02 · Data and identity
 Applied schema migration 1 to the existing local database. Backfilled random public profile identifiers and imported a 2026 nflverse-derived snapshot of 866 players, 3,783 weekly lines and 272 scheduled games. Added source timestamps and transactional refresh, Google credential verification and an authorization-gated Sleeper importer.
+
+### 2026-12-02 · Manager experience and provider verification
+Implemented the final GameDayIQ identity and tagline, device/light/dark preference, player search and detail cards, captured NFL game stats, roster-to-player navigation, catalog-assisted roster drafting and week-specific opponent/history cards. Added a confirmed-available waiver shortlist, evidence-based chat, optional local Ollama intent routing and six-hour shared data refresh. Google SSO uses signed credentials, per-session nonce consumption and session rotation. Schema 2 adds opt-in trial deadline reminders, deduplication, local delivery preview and unsubscribe.
+
+Ran both migrations locally. Fourteen Node tests and four process-level HTTP tests passed. One HTTP suite drove React/Ionic controls in a simulated DOM through a separate running Node server and temporary SQLite database. Covered verified signatures with local signing keys, guest continuity and replay rejection, roster confirmation, player search, sourced chat, light theme, OCR, reminder quiet hours, deletion and refresh rollback. Sleeper responses were simulated for adapter tests. The live NFL files were retrieved through GitHub and normalized. Direct refresh from the managed terminal failed DNS resolution and preserved the snapshot.
+
+The time-ordered baseline comparison covered 2,206 player games. Prior-three mean error was 4.94 PPR points, season-to-date 4.70, and previous game 5.89. Browser smoke could not launch Chrome; normal listener startup received EPERM and the in-app browser reported connection refused. Google Web client ID, live approved Sleeper access, local model and mail transport were unavailable. No public deployment or outgoing mail.

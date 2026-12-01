@@ -1,6 +1,6 @@
 {
-  "name": "GameDay IQ",
-  "short_name": "GameDay IQ",
+  "name": "GameDayIQ",
+  "short_name": "GameDayIQ",
   "display": "standalone",
   "start_url": "./",
   "theme_color": "#101510",

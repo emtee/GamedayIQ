@@ -3,6 +3,9 @@ import { createRoot } from "react-dom/client";
 import { IonApp, IonPage, IonContent, setupIonicReact } from "@ionic/react";
 import "@ionic/react/css/core.css";
 import "./generated.css";
+import { Appearance, Players, Team, SleeperImport } from "./League.jsx";
+import { Reminder } from "./Reminder.jsx";
+import { GoogleLogin } from "./SignIn.jsx";
 import SlotForm from "./SlotForm.jsx";
 import { empty, transition } from "./session.js";
 import { starters, practice, parseRoster, edition } from "./coach.js";
@@ -59,12 +62,24 @@ function Playbook() {
     </div>
   );
 }
-function Roster({ team, onConfirm, busy }) {
-  const [raw, setRaw] = useState(
-    team?.players
-      .map((p) => [p.position, p.name, p.role].join(" | "))
-      .join("\n") || "",
-  );
+function Roster({ team, onConfirm, busy, sleeperEnabled, draftPlayer }) {
+  const [raw, setRaw] = useState(() => {
+    const rows = (team?.players || []).map((p) =>
+      [p.position, p.name, p.role].join(" | "),
+    );
+    if (
+      draftPlayer &&
+      !team?.players.some(
+        (p) =>
+          p.name.toLowerCase() === draftPlayer.name.toLowerCase() &&
+          p.position === draftPlayer.position,
+      )
+    )
+      rows.push(
+        [draftPlayer.position, draftPlayer.name, "unknown"].join(" | "),
+      );
+    return rows.join("\n");
+  });
   const [platform, setPlatform] = useState(team?.platform || "ESPN"),
     [scoring, setScoring] = useState(team?.scoring || "Unknown");
   const [rows, setRows] = useState(null),
@@ -93,6 +108,17 @@ function Roster({ team, onConfirm, busy }) {
   return (
     <section className="panel">
       <h3>Roster review</h3>
+      {sleeperEnabled && (
+        <SleeperImport
+          call={call}
+          load={(d) => {
+            setRaw(d.raw);
+            setPlatform(d.platform);
+            setScoring(d.scoring);
+            setRows(null);
+          }}
+        />
+      )}
       <p>
         One line per player. Check the spelling, position and status against
         your league.
@@ -210,6 +236,14 @@ function App() {
     [code, setCode] = useState(""),
     [key, setKey] = useState(""),
     [deleting, setDeleting] = useState(false);
+  const [draftPlayer, setDraftPlayer] = useState(null),
+    [welcome, showWelcome] = useState(false);
+  const [screen, setScreen] = useState("Companion"),
+    [name, searchName] = useState(""),
+    [account, setAccount] = useState({});
+  const [stopToken, clearStop] = useState(() =>
+    new URLSearchParams(location.search).get("unsubscribe"),
+  );
   const scroll = useRef(null),
     pending = useRef(false),
     retry = useRef(null),
@@ -229,6 +263,7 @@ function App() {
           }
         : await call(action, data);
       setState(result.state);
+      setAccount(result);
       setSaved(!!result.saved);
       if (result.recovery) setKey(result.recovery);
       if (action === "chat") setInput("");
@@ -236,9 +271,9 @@ function App() {
         setKey("");
         setCode("");
         setDeleting(false);
-        if (!standalone) await call("state");
+        if (!standalone) setAccount(await call("state"));
       }
-      if (action === "resume") {
+      if (action === "resume" || action === "login") {
         setCode("");
         setKey("");
         showSettings(false);
@@ -258,7 +293,13 @@ function App() {
   useEffect(() => {
     if (last) scroll.current?.scrollToBottom?.(0);
   }, [last]);
-  const chat = (q) => act("chat", { question: q });
+  const chat = (q, player = null) => {
+    setDraftPlayer(player);
+    showWelcome(false);
+    setScreen("Companion");
+    showSettings(false);
+    return act("chat", { question: q });
+  };
   function exportData() {
     const url = URL.createObjectURL(
       new Blob([JSON.stringify(state, null, 2)], { type: "application/json" }),
@@ -274,9 +315,21 @@ function App() {
       <IonPage>
         <header>
           <div className="bar flex items-center justify-between">
-            <div className="brand">
-              <span className="mark">G</span>GameDay <em>IQ</em>
-            </div>
+            <button
+              className="brand"
+              aria-label="GameDayIQ home"
+              onClick={() => {
+                setScreen("Companion");
+                showSettings(false);
+                showWelcome(true);
+              }}
+            >
+              <span className="mark">G</span>
+              <div>
+                GameDay<em>IQ</em>
+                <small className="tagline">Your game. Your edge.</small>
+              </div>
+            </button>
             <button
               className="profile"
               onClick={() => showSettings(!settings)}
@@ -285,12 +338,63 @@ function App() {
               {settings ? "Close" : saved ? "Saved profile" : "My session"}
             </button>
           </div>
+          {!standalone && (
+            <nav aria-label="Main navigation">
+              {["Companion", "My roster", "Players"].map((v) => (
+                <button
+                  key={v}
+                  aria-current={!settings && screen === v ? "page" : undefined}
+                  onClick={() => {
+                    showSettings(false);
+                    setScreen(v);
+                    searchName("");
+                  }}
+                >
+                  {v}
+                </button>
+              ))}
+            </nav>
+          )}
         </header>
         <IonContent ref={scroll}>
           <main>
+            {stopToken && (
+              <section className="panel">
+                <h2>Lineup reminders</h2>
+                <button
+                  disabled={busy}
+                  onClick={async () => {
+                    try {
+                      await call("unsubscribe", { token: stopToken });
+                      clearStop(null);
+                      history.replaceState(null, "", location.pathname);
+                      await act("state");
+                    } catch (e) {
+                      setError(e.message);
+                    }
+                  }}
+                >
+                  Confirm unsubscribe
+                </button>
+              </section>
+            )}
+            <div hidden={!settings}>
+              <Appearance />
+            </div>
             {settings && (
               <section className="panel">
                 <h2>Your session</h2>
+                <Reminder account={account} call={call} update={setAccount} />
+                {account.profileId && (
+                  <small>Profile ID · {account.profileId}</small>
+                )}
+                {account.googleLinked && <p>Signed in with Google</p>}
+                {account.googleEnabled && !account.googleLinked && (
+                  <GoogleLogin
+                    call={call}
+                    signIn={(credential) => act("login", { credential })}
+                  />
+                )}
                 <p>
                   {standalone
                     ? "Offline preview. This window keeps your conversation in memory until it closes."
@@ -347,123 +451,151 @@ function App() {
                 </div>
               </section>
             )}
-            {!last ? (
-              <>
-                <div className="hero">
-                  <div>
-                    <div className="eyebrow">
-                      <i /> FOOTBALL COMPANION
-                    </div>
-                    <h1>
-                      What’s the
-                      <br />
-                      <em>game plan?</em>
-                    </h1>
-                    <p>
-                      Bring your roster, prep for the playoffs, or learn the
-                      game one play at a time.
-                    </p>
-                  </div>
-                  <Playbook />
-                </div>
-                <div className="starters">
-                  {starters.map((s, i) => (
-                    <button disabled={busy} key={s} onClick={() => chat(s)}>
-                      <span className="tileIcon">{glyphs[i]}</span>
-                      <span>
-                        <small>{labels[i]}</small>
-                        <strong>{s}</strong>
-                      </span>
-                      <b>↗</b>
-                    </button>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <div className="thread">
-                {state.messages.map(({ question, reply }, i) => (
-                  <article key={i}>
-                    <p className="user">{question}</p>
-                    <div className="eyebrow">
-                      <i /> GAMEDAY IQ
-                    </div>
-                    <p className="reply">{reply.text}</p>
-                    {reply.kind === "practice" && (
-                      <div className="comparison">
-                        <div>
-                          <small>WR · Practice</small>
-                          <strong>Alex Lane</strong>Steadier volume
-                        </div>
-                        <div>
-                          <small>WR · Practice</small>
-                          <strong>Jordan Reedley</strong>Deep targets
-                        </div>
+            {!settings && screen === "Players" && (
+              <Players
+                call={call}
+                initialName={name}
+                add={(p) => chat("Update my roster", p)}
+                onAsk={chat}
+              />
+            )}
+            {!settings && screen === "My roster" && (
+              <Team
+                call={call}
+                team={state.team}
+                edit={() => chat("Update my roster")}
+                inspect={(v) => {
+                  searchName(v);
+                  setScreen("Players");
+                }}
+              />
+            )}
+            {!settings &&
+              screen === "Companion" &&
+              (!last || welcome ? (
+                <>
+                  <div className="hero">
+                    <div>
+                      <div className="eyebrow">
+                        <i /> FOOTBALL COMPANION
                       </div>
-                    )}
-                    {i === state.messages.length - 1 && (
-                      <>
-                        {reply.kind === "import" && (
-                          <Roster
-                            team={state.team}
-                            busy={busy}
-                            onConfirm={(data) => act("confirm", data)}
-                          />
-                        )}
-                        {reply.kind === "audit" && state.team && (
-                          <details>
-                            <summary>Roster evidence</summary>
-                            <p>
-                              {state.team.platform} · User-confirmed{" "}
-                              {new Date(state.team.updated).toLocaleString()}
-                            </p>
-                            {state.team.players.map((p) => (
-                              <div key={p.id}>
-                                {p.position} · {p.name} · {p.role}
-                              </div>
-                            ))}
-                          </details>
-                        )}
-                        {reply.kind === "audit" && state.team && (
-                          <SlotForm
-                            team={state.team}
-                            goal={state.goal}
-                            busy={busy}
-                            submit={(data) => act("compare", data)}
-                          />
-                        )}
-                        <div className="chips">
-                          {reply.chips.map((c) => (
-                            <button
-                              disabled={busy}
-                              key={c}
-                              onClick={() => chat(c)}
-                            >
-                              {c}
-                            </button>
-                          ))}
+                      <h1>
+                        What’s the
+                        <br />
+                        <em>game plan?</em>
+                      </h1>
+                      <p>
+                        Bring your roster, prep for the playoffs, or learn the
+                        game one play at a time.
+                      </p>
+                    </div>
+                    <Playbook />
+                  </div>
+                  {last && (
+                    <button onClick={() => showWelcome(false)}>
+                      Resume conversation
+                    </button>
+                  )}
+                  <div className="starters">
+                    {starters.map((s, i) => (
+                      <button disabled={busy} key={s} onClick={() => chat(s)}>
+                        <span className="tileIcon">{glyphs[i]}</span>
+                        <span>
+                          <small>{labels[i]}</small>
+                          <strong>{s}</strong>
+                        </span>
+                        <b>↗</b>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <div className="thread">
+                  {state.messages.map(({ question, reply }, i) => (
+                    <article key={i}>
+                      <p className="user">{question}</p>
+                      <div className="eyebrow">
+                        <i /> GAMEDAY IQ
+                      </div>
+                      <p className="reply">{reply.text}</p>
+                      {reply.kind === "practice" && (
+                        <div className="comparison">
+                          <div>
+                            <small>WR · Practice</small>
+                            <strong>Alex Lane</strong>Steadier volume
+                          </div>
+                          <div>
+                            <small>WR · Practice</small>
+                            <strong>Jordan Reedley</strong>Deep targets
+                          </div>
                         </div>
-                        <details>
-                          <summary>Rate this session</summary>
+                      )}
+                      {i === state.messages.length - 1 && (
+                        <>
+                          {reply.kind === "import" && (
+                            <Roster
+                              team={state.team}
+                              sleeperEnabled={account.sleeperEnabled}
+                              draftPlayer={draftPlayer}
+                              busy={busy}
+                              onConfirm={(data) => act("confirm", data)}
+                            />
+                          )}
+                          {reply.kind === "audit" && state.team && (
+                            <details>
+                              <summary>Roster evidence</summary>
+                              <p>
+                                {state.team.platform} · User-confirmed{" "}
+                                {new Date(state.team.updated).toLocaleString()}
+                              </p>
+                              {state.team.players.map((p) => (
+                                <div key={p.id}>
+                                  {p.position} · {p.name} · {p.role}
+                                </div>
+                              ))}
+                            </details>
+                          )}
+                          {reply.kind === "audit" && state.team && (
+                            <SlotForm
+                              team={state.team}
+                              goal={state.goal}
+                              busy={busy}
+                              submit={(data) => act("compare", data)}
+                            />
+                          )}
                           <div className="chips">
-                            {["Useful", "Needs work"].map((v) => (
+                            {reply.chips.map((c) => (
                               <button
                                 disabled={busy}
-                                aria-pressed={state.feedback === v}
-                                onClick={() => act("feedback", { value: v })}
-                                key={v}
+                                key={c}
+                                onClick={() => chat(c)}
                               >
-                                {v}
-                                {state.feedback === v ? " ✓" : ""}
+                                {c}
                               </button>
                             ))}
                           </div>
-                        </details>
-                      </>
-                    )}
-                  </article>
-                ))}
-              </div>
-            )}
+                          <details>
+                            <summary>Rate this session</summary>
+                            <div className="chips">
+                              {["Useful", "Needs work"].map((v) => (
+                                <button
+                                  disabled={busy}
+                                  aria-pressed={state.feedback === v}
+                                  onClick={() => act("feedback", { value: v })}
+                                  key={v}
+                                >
+                                  {v}
+                                  {state.feedback === v ? " ✓" : ""}
+                                </button>
+                              ))}
+                            </div>
+                          </details>
+                        </>
+                      )}
+                    </article>
+                  ))}
+                </div>
+              ))}
           </main>
         </IonContent>
         <footer>
@@ -503,7 +635,11 @@ function App() {
               </button>
             </form>
             <small aria-live="polite">
-              {busy ? "Working…" : edition + " · Local demo"}
+              {busy
+                ? "Working…"
+                : standalone
+                  ? edition + " · Offline preview"
+                  : "NFL statistics • Source dates on player cards"}
             </small>
           </div>
         </footer>

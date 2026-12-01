@@ -1,3 +1,5 @@
+import http from "node:http";
+import { Socket } from "node:net";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { JSDOM } from "jsdom";
@@ -21,12 +23,47 @@ test("rendered guest, practice, import, feedback and save controls", async () =>
     pretendToBeVisual: true,
   });
   const w = dom.window;
-  const app = service(":memory:");
+  const fd = process.env.GAMEDAY_UI_TEST_FD;
+  const app = fd ? null : service(":memory:");
+  const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
+  if (fd)
+    agent.createConnection = () =>
+      new Socket({ fd: Number(fd), readable: true, writable: true });
+  function requestServer(path, options) {
+    return new Promise((resolve, reject) => {
+      const req = http.request(
+        {
+          host: "127.0.0.1",
+          port: 8765,
+          path,
+          method: "POST",
+          agent,
+          headers: { ...options.headers, Cookie: cookie },
+        },
+        (res) => {
+          const chunks = [];
+          res.on("data", (c) => chunks.push(c));
+          res.on("error", reject);
+          if (res.headers["set-cookie"])
+            cookie = res.headers["set-cookie"][0].split(";")[0];
+          res.on("end", () =>
+            resolve({
+              ok: res.statusCode === 200,
+              json: async () => JSON.parse(Buffer.concat(chunks)),
+            }),
+          );
+        },
+      );
+      req.on("error", reject);
+      req.end(options.body);
+    });
+  }
   let cookie = "";
   Object.assign(w, {
     structuredClone,
     fetch: async (path, options) => {
-      const result = app.handle({
+      if (fd) return requestServer(path, options);
+      const result = await app.dispatch({
         action: path.slice(5),
         data: JSON.parse(options.body),
         cookie,
@@ -57,7 +94,35 @@ test("rendered guest, practice, import, feedback and save controls", async () =>
   }
   try {
     w.eval(bundle.outputFiles.find((x) => x.path.endsWith(".js")).text);
-    await click("Teach me fantasy football");
+    await click("Players");
+    const input = w.document.querySelector('input[placeholder*="Justin"]');
+    const setter = Object.getOwnPropertyDescriptor(
+      w.HTMLInputElement.prototype,
+      "value",
+    ).set;
+    setter.call(input, "Justin Jefferson");
+    input.dispatchEvent(new w.Event("input", { bubbles: true }));
+    await click("Justin Jefferson");
+    for (let i = 0; i < 25 && !w.document.querySelector(".metricGrid"); i++)
+      await tick();
+    assert.match(w.document.body.textContent, /Recent PPR points/);
+    await click("Discuss Justin Jefferson");
+    assert.match(
+      w.document.querySelector(".thread").textContent,
+      /Observed results/,
+    );
+    w.document.querySelector('[aria-label="Ask a football question"]').focus();
+    const composer = w.document.querySelector(
+      '[aria-label="Ask a football question"]',
+    );
+    setter.call(composer, "Teach me fantasy football");
+    composer.dispatchEvent(new w.Event("input", { bubbles: true }));
+    w.document
+      .querySelector("footer form")
+      .dispatchEvent(
+        new w.Event("submit", { bubbles: true, cancelable: true }),
+      );
+    await tick();
     await click("Try a practice lineup");
     await click("Start Alex Lane");
     assert.match(w.document.body.textContent, /Lane fits the goal/);
@@ -69,6 +134,14 @@ test("rendered guest, practice, import, feedback and save controls", async () =>
     assert.match(w.document.body.textContent, /3 players across 2 positions/);
     await click("Useful");
     await click("My session");
+    const appearance = [...w.document.querySelectorAll("select")].find((s) =>
+      s.parentElement.textContent.includes("Appearance"),
+    );
+    appearance.value = "light";
+    appearance.dispatchEvent(new w.Event("change", { bubbles: true }));
+    await tick();
+    assert.equal(w.document.documentElement.dataset.theme, "light");
+    assert.equal(w.localStorage.getItem("gdiq-appearance"), "light");
     await click("Save this profile");
     assert.match(
       w.document.querySelector("code").textContent,
@@ -76,6 +149,7 @@ test("rendered guest, practice, import, feedback and save controls", async () =>
     );
   } finally {
     dom.window.close();
-    app.close();
+    app?.close();
+    agent.destroy();
   }
 });

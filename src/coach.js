@@ -126,7 +126,7 @@ export function respond(question, team, stage = "") {
     );
   if (/catch me up|season|news|injur|current|standings/.test(q))
     return answer(
-      "This December demo has no verified live feed. In a season-long league, weekly head-to-head results determine playoff seeding under your league rules. Check the final regular-season week, tiebreakers and player bye weeks on your platform.",
+      "I don’t have a verified injury or news feed. In a season-long league, weekly head-to-head results determine playoff seeding under your league rules. Check the final regular-season week, tiebreakers and player bye weeks on your platform.",
       ["Playoff checklist", "Try a practice lineup"],
     );
   if (/playoff|deadline/.test(q))

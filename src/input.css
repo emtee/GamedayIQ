@@ -357,3 +357,188 @@ ion-content {
     padding-top: 6px;
   }
 }
+nav {
+  display: flex;
+  gap: 5px;
+  max-width: 840px;
+  margin: auto;
+  padding: 0 0 8px;
+}
+nav button {
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: var(--quiet);
+}
+nav button[aria-current="page"] {
+  background: #34452a;
+  color: #d7ff9d;
+}
+.tagline {
+  display: block;
+  font-size: 10px;
+  letter-spacing: 0.045em;
+  font-weight: 550;
+  line-height: 1.1;
+}
+.screenTitle {
+  font-size: clamp(36px, 7vw, 58px);
+  margin: 14px 0 20px;
+}
+.playerList {
+  display: grid;
+  gap: 5px;
+}
+.playerList button {
+  display: grid;
+  grid-template-columns: 38px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  padding: 12px;
+}
+.playerList button span:last-child {
+  font-size: 13px;
+  color: var(--quiet);
+}
+.position {
+  border-radius: 7px;
+  background: #c6ef77;
+  color: #172112;
+  padding: 7px 2px;
+  text-align: center;
+  font:
+    700 13px ui-monospace,
+    monospace;
+}
+.playerBanner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: linear-gradient(110deg, #243228, #173f28);
+  color: #f1f5e9;
+  border-radius: 16px;
+  margin: 12px 0;
+  padding: 22px;
+  overflow: hidden;
+}
+.playerBanner h2 {
+  font-size: clamp(28px, 6vw, 50px);
+  line-height: 1;
+  margin: 0.4em 0 0;
+}
+.playerBanner b {
+  font: italic 800 3rem system-ui;
+  color: #c6ef77;
+}
+.playerBanner small,
+.playerBanner .eyebrow {
+  color: #d2dfcf;
+}
+.metricGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.metricGrid > div,
+.bars {
+  border: 1px solid #566453;
+  border-radius: 10px;
+  padding: 10px;
+}
+.metricGrid strong {
+  display: block;
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(20px, 5vw, 34px);
+}
+.bars {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+}
+.bars > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.bars i {
+  width: min(100%, 30px);
+  display: block;
+  background: #9acb45;
+  border-radius: 4px 4px 0 0;
+}
+.bars span {
+  font:
+    13px ui-monospace,
+    monospace;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --ion-background-color: #f4f7f0;
+  --ion-text-color: #18251d;
+  --quiet: #4b6050;
+  --lime: #3d641a;
+}
+:root[data-theme="light"] :is(body, header, footer) {
+  background: var(--ion-background-color);
+  color: var(--ion-text-color);
+}
+:root[data-theme="light"]
+  :is(
+    button,
+    select,
+    input,
+    textarea,
+    .upload,
+    .comparison,
+    .compose form,
+    details,
+    .panel
+  ) {
+  background: #fff;
+  color: #17241a;
+  border-color: #95a790;
+}
+:root[data-theme="light"] .hero {
+  background: linear-gradient(120deg, #e9f6d8, #cedfbe);
+  border-color: #9cb88c;
+}
+:root[data-theme="light"] .hero p {
+  color: #344634;
+}
+:root[data-theme="light"] .user {
+  background: #ddebd3;
+}
+:root[data-theme="light"]
+  :is(.mark, .primary, .send, nav button[aria-current="page"]) {
+  background: #c6ef77;
+  color: #203218;
+}
+:root[data-theme="light"] .compose input {
+  background: transparent;
+}
+:root[data-theme="light"] [role="alert"] {
+  color: #943100;
+}
+
+.playerNote {
+  display: block;
+  margin-top: 4px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+.playerList strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+button.brand,
+:root[data-theme="light"] button.brand {
+  border: 0;
+  background: transparent;
+  text-align: left;
+  padding: 0;
+  color: var(--ion-text-color);
+}

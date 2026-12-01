@@ -21,6 +21,18 @@ try {
   await click("Review players");
   await click("Confirm reviewed roster");
   await page.getByText(/3 players across 2 positions/).waitFor();
+  await click("My roster");
+  await page.getByText("3 players", { exact: true }).waitFor();
+  await click("Players");
+  await page.getByPlaceholder(/Justin Jefferson/).fill("Justin Jefferson");
+  await click("Justin Jefferson");
+  await page.getByText("Recent PPR points").waitFor();
+  await click("Discuss Justin Jefferson");
+  await page.getByText(/Observed results from nflverse/).waitFor();
+  await click("My session");
+  await page.getByLabel("Appearance").selectOption("light");
+  await page.reload();
+  assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
   assert.ok(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,

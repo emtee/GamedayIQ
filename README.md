@@ -1,6 +1,38 @@
-# GameDay IQ
+# GameDayIQ
 
-## Local implementation · December 2, 2026
+**Your game. Your edge.**
+
+## Run the current local build
+
+Use Node 22.14 or later with built-in SQLite, npm and Python 3. Tesseract on PATH enables screenshot OCR. A fresh checkout can install and verify the app with:
+
+```sh
+npm ci
+npm run migrate
+npm run verify
+npm start
+```
+
+Open [GameDayIQ locally](http://127.0.0.1:8765/). For the mobile smoke, leave the server running and execute `npm run test:browser` with Google Chrome installed. The server binds to loopback and stores private data in the ignored `gameday.sqlite` file. Set `GAMEDAY_DB` to choose a different path. The standalone fieldbook is an educational offline preview.
+
+### What works
+
+- **Guest continuity and authentication.** A random 128-bit public profile ID identifies the manager independently of a 256-bit session bearer. SQLite stores a digest of the bearer. HTTP-only same-site cookies expire after seven days. A recovery key or Google sign-in saves the profile. First Google sign-in preserves the same profile ID and roster, rotates the session and revokes previous guest recovery credentials. Returning Google sign-ins resume the matching account by provider subject. Users can export and delete their context.
+- **Roster and player screens.** System appearance is the default and a preference under My session overrides it. Search the real 2026 NFL snapshot by player or team, open a stat card, see recent PPR results and schedules, and discuss a player. A player card can start a reviewed roster draft. Confirmed personal rosters retain scoring and roles. Matchup weeks show opponents and prior game averages under the selected format. Identity matches require exact name and position. Use manual correction for unresolved players.
+- **Decision support.** Matchup comparisons respect eligibility and lineup-lock confirmation. Waiver shortlists evaluate names the manager confirms as available, exclude their existing players and show historical ranges. The practice roster is fictional and labeled. No remote league write endpoints are used. NFL news, injury status and precise lineup locks still need timely licensed data.
+- **Data pipeline.** Migrations 1 and 2 run at startup or through `npm run migrate`. A real normalized local snapshot supplies 866 players, 3,783 weekly player lines and 272 scheduled games. A shared refresh runs on listener startup and every six hours. `npm run data:sync` refreshes on demand. Source timestamps are independent of retrieval time. SQLite swaps completed snapshots transactionally and rejects older versions. The roster, schedule and statistics in the bundled files were generated November 24, 27 and 28 respectively. [Data sources and fields](data/README.md)
+- **Evaluation.** `npm run data:backtest` uses only previous appearances to predict the next observed PPR game. In 2,206 held-out player games from this snapshot, mean absolute errors were 4.94 for the previous-three mean, 4.70 for the season-to-date mean and 5.89 for the previous game. This excludes unrecorded appearances and injury absences. The product labels these averages as history.
+- **Model integration.** Set `OLLAMA_MODEL` to an already installed local model to enable optional intent classification at the fixed loopback Ollama chat endpoint. Only allowlisted intents affect routing. The answer uses database evidence and game rules. A missing or slow model falls back to deterministic routing. No remote inference key or paid usage is configured.
+- **Optional Google SSO.** Create a Google OAuth Web application and register the exact JavaScript origin used by the browser, such as `http://127.0.0.1:8765` or `http://localhost:8765`. Set `GOOGLE_CLIENT_ID` in the server environment before starting. The settings screen loads Google Identity Services after the user chooses sign-in. The server verifies the Google signing key, issuer, audience, expiration, issuance time and a single-use session-bound nonce. No client secret is used. [Google Identity Services](https://developers.google.com/identity/gsi/web/reference/js-reference)
+- **Optional fantasy platform import.** Sleeper read-only import resolves username, league, roster ownership, starters and reception scoring. It returns an editable draft. Use `SLEEPER_AUTHORIZED=1` only once permission for the intended deployment is established. Otherwise manual, screenshot and catalog-assisted roster creation work. [Sleeper API](https://docs.sleeper.com/)
+- **Trial reminders.** Set `PRO_TRIAL_IDS` to comma-separated local profile IDs. Saved trial profiles can opt into a deadline reminder with a specified email address, local deadline and UTC quiet hours. SQLite deduplicates each recipient/deadline. The default is a local delivery preview. `GAMEDAY_SENDMAIL=1` enables an explicitly configured local sendmail transport. Delivery and unsubscribe links need a reachable deployment origin before public use. Delivery errors remain visible for review.
+- **Verification boundary.** [VERSIONS.md](VERSIONS.md) records completed tests. The managed host denied TCP listening and Chrome launch. The multi-process HTTP suite exercises the rendered React controls through a simulated DOM and real HTTP to a running backend. Phone rendering, a real Google account, live fantasy provider access, mail delivery and native install remain open. The Hetzner host has not been inspected or deployed to.
+
+### Before inviting beta users
+
+Complete live browser acceptance on iOS and Android, obtain provider permission, verify the live refresh and actual sign-in, and validate HTTPS, backups, mail origin and restore on the deployment host. Additional requirements include injury-driven alerts, configurable league-specific rules beyond supported scoring, more granular activation/retention metrics, pricing validation and feedback from real managers. The earlier estimates and requirements below are retained as the original project narrative.
+
+## Initial local prototype · superseded by the current implementation
 
 GameDay IQ opens directly into guest chat. The four starters lead to roster review, playoff preparation, a season-context lesson and beginner education. A manager can paste a roster or upload a cropped PNG/JPEG, correct the extracted rows, review each player and confirm an audit. For an open lineup slot, compare two eligible players using your own point ranges and your matchup goal. A rookie can work through a fictional WR comparison without registering. All transactions stay on the original league platform.
 

@@ -1,13 +1,15 @@
-import {readFileSync} from 'node:fs';
-export function migrate(db){
-  db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE');
-  try{
+import { readFileSync } from "node:fs";
+export function migrate(db) {
+  db.exec("PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
+  try {
     db.exec(`CREATE TABLE IF NOT EXISTS profiles(id INTEGER PRIMARY KEY,recovery TEXT UNIQUE,state TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS sessions(key TEXT PRIMARY KEY,owner INTEGER REFERENCES profiles(id) ON DELETE CASCADE,expires INTEGER);
       CREATE TABLE IF NOT EXISTS metrics(day TEXT,event TEXT,count INTEGER,PRIMARY KEY(day,event));`);
-    const version=db.prepare('PRAGMA user_version').get().user_version;
-    if(version>1)throw Error('Database requires a newer application version.');
-    if(version===0)db.exec(`
+    const version = db.prepare("PRAGMA user_version").get().user_version;
+    if (version > 2)
+      throw Error("Database requires a newer application version.");
+    if (version === 0)
+      db.exec(`
       ALTER TABLE profiles ADD COLUMN public_id TEXT;
       UPDATE profiles SET public_id=lower(hex(randomblob(16)));
       CREATE UNIQUE INDEX profile_public_id ON profiles(public_id);
@@ -18,51 +20,311 @@ export function migrate(db){
       CREATE INDEX nfl_names ON nfl_players(name COLLATE NOCASE);
       CREATE TABLE nfl_feed(id INTEGER PRIMARY KEY CHECK(id=1),season INTEGER,source TEXT,as_of TEXT,games TEXT);
       PRAGMA user_version=1;`);
-    db.exec('COMMIT');
-  }catch(e){db.exec('ROLLBACK');throw e;}
-  if(!db.prepare('SELECT id FROM nfl_feed').get()) installFeed(db,JSON.parse(readFileSync(new URL('../data/nfl-2026.json',import.meta.url),'utf8')));
-}
-export function installFeed(db,feed){
-  db.exec('BEGIN IMMEDIATE');
-  try{
-    const previous=db.prepare('SELECT season,as_of FROM nfl_feed').get();
-    if(previous&&(feed.season<previous.season||feed.season===previous.season&&Object.entries(JSON.parse(previous.as_of)).some(([k,v])=>Date.parse(feed.asOf[k])<Date.parse(v))))throw Error('Incoming snapshot is older than the installed feed.');
-    db.exec('DELETE FROM nfl_players');
-    const insert=db.prepare('INSERT INTO nfl_players VALUES(?,?,?,?,?)');
-    for(const p of feed.players)insert.run(p.id,p.name,p.position,p.team,JSON.stringify(p.games));
-    db.prepare('INSERT OR REPLACE INTO nfl_feed VALUES(1,?,?,?,?)').run(feed.season,feed.source,JSON.stringify(feed.asOf),JSON.stringify(feed.games));
-    db.exec('COMMIT');
-  }catch(e){db.exec('ROLLBACK');throw e;}
-}
-export function catalog(db,data){
-  const feed=db.prepare('SELECT * FROM nfl_feed').get();
-  const meta={season:feed.season,source:feed.source,asOf:JSON.parse(feed.as_of)};
-  if(data.id){
-    const player=db.prepare('SELECT * FROM nfl_players WHERE id=?').get(String(data.id));
-    if(!player)throw Error('Player is absent from this snapshot.');
-    return {...meta,player:{...player,games:JSON.parse(player.games)},schedule:JSON.parse(feed.games).filter(g=>g.home===player.team||g.away===player.team)};
+    if (version < 2)
+      db.exec(`CREATE TABLE alerts(owner INTEGER PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,email TEXT NOT NULL,deadline TEXT NOT NULL,quiet_from INTEGER NOT NULL,quiet_until INTEGER NOT NULL);
+      CREATE TABLE briefings(event TEXT PRIMARY KEY,owner INTEGER REFERENCES alerts(owner) ON DELETE CASCADE,stop_key TEXT UNIQUE,created TEXT,status TEXT);
+      PRAGMA user_version=2;`);
+    db.exec("COMMIT");
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
   }
-  const query=String(data.query||'').trim().slice(0,80);
-  const players=db.prepare('SELECT id,name,position,team FROM nfl_players WHERE instr(lower(name),lower(?))>0 OR upper(team)=upper(?) ORDER BY json_array_length(games)>0 DESC,name LIMIT 60').all(query,query);
-  return {...meta,players};
+  if (!db.prepare("SELECT id FROM nfl_feed").get())
+    installFeed(
+      db,
+      JSON.parse(
+        readFileSync(new URL("../data/nfl-2026.json", import.meta.url), "utf8"),
+      ),
+    );
 }
-export function contextAnswer(db,question,team){
-  const q=question.toLowerCase();
-  if(/catch me up|season briefing|latest scores|schedule/.test(q)){
-    const feed=db.prepare('SELECT * FROM nfl_feed').get(),games=JSON.parse(feed.games);
-    const final=games.filter(g=>g.homeScore!==null&&g.awayScore!==null);
-    if(!final.length)return null;
-    const week=Math.max(...final.map(g=>g.week));
-    return {version:1,kind:'evidence',text:'The latest scores in the '+feed.season+' schedule snapshot are from Week '+week+'. '+final.filter(g=>g.week===week).slice(-4).map(g=>g.away+' '+g.awayScore+' at '+g.home+' '+g.homeScore).join(' · ')+'. Source: '+feed.source+', '+JSON.parse(feed.as_of).schedule+'. Later games may have finished since this update.',chips:['Get me playoff-ready','Analyze my fantasy team']};
+export function installFeed(db, feed) {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const previous = db.prepare("SELECT season,as_of FROM nfl_feed").get();
+    if (
+      previous &&
+      (feed.season < previous.season ||
+        (feed.season === previous.season &&
+          Object.entries(JSON.parse(previous.as_of)).some(
+            ([k, v]) => Date.parse(feed.asOf[k]) < Date.parse(v),
+          )))
+    )
+      throw Error("Incoming snapshot is older than the installed feed.");
+    db.exec("DELETE FROM nfl_players");
+    const insert = db.prepare("INSERT INTO nfl_players VALUES(?,?,?,?,?)");
+    for (const p of feed.players)
+      insert.run(p.id, p.name, p.position, p.team, JSON.stringify(p.games));
+    db.prepare("INSERT OR REPLACE INTO nfl_feed VALUES(1,?,?,?,?)").run(
+      feed.season,
+      feed.source,
+      JSON.stringify(feed.asOf),
+      JSON.stringify(feed.games),
+    );
+    db.exec("COMMIT");
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
   }
-  const names=db.prepare('SELECT id,name,position FROM nfl_players WHERE instr(?,lower(name))>0').all(q);
-  const chosen=names.length?names:/roster stats|my player stats/.test(q)&&team?team.players.flatMap(p=>db.prepare('SELECT id,name,position FROM nfl_players WHERE lower(name)=lower(?) AND position=?').all(p.name,p.position)):null;
-  if(!chosen?.length)return null;
-  if(!names.length && team.platform==='Practice')return null;
-  const facts=chosen.slice(0,4).map(p=>{
-    const {player}=catalog(db,{id:p.id}),g=player.games.at(-1);
-    return g?p.name+' (Week '+g.week+' vs '+g.opponent+'): '+g.ppr+' PPR points, '+g.pass+' passing, '+g.rush+' rushing and '+g.receive+' receiving yards.':p.name+' has no recorded regular-season line in this snapshot.';
+}
+export function catalog(db, data) {
+  const feed = db.prepare("SELECT * FROM nfl_feed").get();
+  const meta = {
+    season: feed.season,
+    source: feed.source,
+    asOf: JSON.parse(feed.as_of),
+  };
+  if (data.id) {
+    const player = db
+      .prepare("SELECT * FROM nfl_players WHERE id=?")
+      .get(String(data.id));
+    if (!player) throw Error("Player is absent from this snapshot.");
+    return {
+      ...meta,
+      player: { ...player, games: JSON.parse(player.games) },
+      schedule: JSON.parse(feed.games).filter(
+        (g) => g.home === player.team || g.away === player.team,
+      ),
+    };
+  }
+  const query = String(data.query || "")
+    .trim()
+    .slice(0, 80);
+  const players = db
+    .prepare(
+      "SELECT id,name,position,team FROM nfl_players WHERE instr(lower(name),lower(?))>0 OR upper(team)=upper(?) ORDER BY json_array_length(games)>0 DESC,name LIMIT 60",
+    )
+    .all(query, query);
+  return { ...meta, players };
+}
+export function contextAnswer(db, question, team) {
+  const q = question.toLowerCase();
+  if (/catch me up|season briefing|latest scores|schedule/.test(q)) {
+    const feed = db.prepare("SELECT * FROM nfl_feed").get(),
+      games = JSON.parse(feed.games);
+    const final = games.filter(
+      (g) => g.homeScore !== null && g.awayScore !== null,
+    );
+    if (!final.length) return null;
+    const week = Math.max(...final.map((g) => g.week));
+    return {
+      version: 1,
+      kind: "evidence",
+      text:
+        "The latest scores in the " +
+        feed.season +
+        " schedule snapshot are from Week " +
+        week +
+        ". " +
+        final
+          .filter((g) => g.week === week)
+          .slice(-4)
+          .map(
+            (g) =>
+              g.away + " " + g.awayScore + " at " + g.home + " " + g.homeScore,
+          )
+          .join(" · ") +
+        ". Source: " +
+        feed.source +
+        ", " +
+        JSON.parse(feed.as_of).schedule +
+        ". Later games may have finished since this update.",
+      chips: ["Get me playoff-ready", "Analyze my fantasy team"],
+    };
+  }
+  const names = db
+    .prepare(
+      "SELECT id,name,position FROM nfl_players WHERE instr(?,lower(name))>0",
+    )
+    .all(q);
+  const chosen = names.length
+    ? names
+    : /roster stats|my player stats/.test(q) && team
+      ? team.players.flatMap((p) =>
+          db
+            .prepare(
+              "SELECT id,name,position FROM nfl_players WHERE lower(name)=lower(?) AND position=?",
+            )
+            .all(p.name, p.position),
+        )
+      : null;
+  if (!chosen?.length) return null;
+  if (!names.length && team.platform === "Practice") return null;
+  const facts = chosen.slice(0, 4).map((p) => {
+    const { player } = catalog(db, { id: p.id }),
+      g = player.games.at(-1);
+    return g
+      ? p.name +
+          " (Week " +
+          g.week +
+          " vs " +
+          g.opponent +
+          "): " +
+          g.ppr +
+          " PPR points, " +
+          g.pass +
+          " passing, " +
+          g.rush +
+          " rushing and " +
+          g.receive +
+          " receiving yards."
+      : p.name + " has no recorded regular-season line in this snapshot.";
   });
-  const feed=db.prepare('SELECT * FROM nfl_feed').get();
-  return {version:1,kind:'evidence',text:facts.join(' ')+' Observed results from '+feed.source+' as of '+JSON.parse(feed.as_of).stats+'. Check current availability before lineup changes.',chips:['Playoff checklist','Analyze my fantasy team']};
+  const feed = db.prepare("SELECT * FROM nfl_feed").get();
+  return {
+    version: 1,
+    kind: "evidence",
+    text:
+      facts.join(" ") +
+      " Observed results from " +
+      feed.source +
+      " as of " +
+      JSON.parse(feed.as_of).stats +
+      ". Check current availability before lineup changes.",
+    chips: ["Playoff checklist", "Analyze my fantasy team"],
+  };
+}
+export function enrichRoster(db, team) {
+  if (team.platform === "Practice") return;
+  const find = db.prepare(
+    "SELECT id FROM nfl_players WHERE name=? COLLATE NOCASE AND position=?",
+  );
+  for (const p of team.players) {
+    const matches = find.all(p.name, p.position);
+    if (matches.length === 1) p.nflId = matches[0].id;
+  }
+}
+export function weeklyBrief(db, team, week) {
+  if (!team) throw Error("Confirm your fantasy roster first.");
+  if (!Number.isInteger(week) || week < 1 || week > 18)
+    throw Error("Choose a regular-season week from 1 to 18.");
+  const rows = team.players.map((p) => {
+    if (!p.nflId)
+      return { ...p, opponent: null, observation: "Player match pending" };
+    const { player, schedule } = catalog(db, { id: p.nflId });
+    const game = schedule.find((g) => g.week === week);
+    const lines = player.games.filter((g) => g.week < week).slice(-3);
+    const values = lines
+      .map((g) =>
+        team.scoring === "PPR"
+          ? g.ppr
+          : team.scoring === "Standard"
+            ? g.standard
+            : team.scoring === "Half-PPR" &&
+                g.standard != null &&
+                g.receptions != null
+              ? g.standard + g.receptions * 0.5
+              : null,
+      )
+      .filter(Number.isFinite);
+    const observation = values.length
+      ? "Last " +
+        values.length +
+        " recorded game" +
+        (values.length === 1 ? "" : "s") +
+        " before W" +
+        week +
+        ": " +
+        (values.reduce((a, b) => a + b, 0) / values.length).toFixed(1) +
+        " points/game in " +
+        team.scoring +
+        "."
+      : "No comparable scoring history.";
+    return {
+      ...p,
+      opponent: game
+        ? game.home === player.team
+          ? game.away
+          : game.home
+        : null,
+      observation: game
+        ? observation
+        : "No game listed for " +
+          player.team +
+          " this week. Check bye and current team.",
+    };
+  });
+  const meta = db.prepare("SELECT season,source,as_of FROM nfl_feed").get();
+  return {
+    week,
+    rows,
+    season: meta.season,
+    source: meta.source,
+    asOf: JSON.parse(meta.as_of),
+  };
+}
+
+export function waiverShortlist(db, team, raw, goal) {
+  if (!team || !["PPR", "Half-PPR", "Standard"].includes(team.scoring))
+    throw Error(
+      "Confirm your roster and league scoring before reviewing waivers.",
+    );
+  if (typeof raw !== "string" || raw.length > 1500)
+    throw Error("Enter up to 15 available names.");
+  const names = [
+    ...new Set(
+      raw
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ),
+  ];
+  if (!names.length || names.length > 15)
+    throw Error("Enter 1 to 15 available players, one per line.");
+  const rows = [];
+  for (const name of names) {
+    if (team.players.some((p) => p.name.toLowerCase() === name.toLowerCase()))
+      throw Error(name + " is already on your roster.");
+    const matches = db
+      .prepare("SELECT * FROM nfl_players WHERE name=? COLLATE NOCASE")
+      .all(name);
+    if (matches.length !== 1)
+      throw Error("Check the full player name for " + name + ".");
+    const p = matches[0],
+      last = JSON.parse(p.games).slice(-3);
+    const points = last
+      .map((g) =>
+        team.scoring === "Standard"
+          ? g.standard
+          : team.scoring === "PPR"
+            ? g.ppr
+            : g.receptions != null && g.standard != null
+              ? g.standard + g.receptions / 2
+              : null,
+      )
+      .filter(Number.isFinite);
+    if (points.length < 2) {
+      rows.push({
+        name: p.name,
+        position: p.position,
+        value: null,
+        n: points.length,
+      });
+      continue;
+    }
+    rows.push({
+      name: p.name,
+      position: p.position,
+      value:
+        goal === "Chase upside" ? Math.max(...points) : Math.min(...points),
+      n: points.length,
+    });
+  }
+  rows.sort(
+    (a, b) =>
+      (b.value ?? -Infinity) - (a.value ?? -Infinity) ||
+      a.name.localeCompare(b.name),
+  );
+  const asOf = JSON.parse(
+    db.prepare("SELECT as_of FROM nfl_feed").get().as_of,
+  ).stats;
+  return {
+    rows,
+    source: "nflverse",
+    asOf,
+    measure:
+      goal === "Chase upside"
+        ? "Highest observed score"
+        : "Lowest observed score",
+    scoring: team.scoring,
+  };
 }

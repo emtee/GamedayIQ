@@ -51,11 +51,37 @@ class HTTPJourney(unittest.TestCase):
         self.assertEqual(status, 200, result)
         self.assertEqual(result["state"]["team"]["players"][0]["role"], "bench")
 
+    def test_rendered_controls_against_running_server(self):
+        # The UI test sends normal HTTP requests to this separate server process.
+        fd=self.conn.sock.fileno()
+        outcome=subprocess.run(["node","tests/interface.test.js"],
+            env=dict(os.environ,GAMEDAY_UI_TEST_FD=str(fd)),pass_fds=(fd,),
+            capture_output=True,text=True,timeout=25)
+        self.assertEqual(outcome.returncode,0,outcome.stdout+outcome.stderr)
+
+    def test_manager_data_journey(self):
+        _, guest = self.post("state")
+        self.assertRegex(guest["profileId"], "^[0-9a-f]{32}$")
+        _, search = self.post("catalog", {"query":"Justin Jefferson"})
+        self.assertEqual(len(search["players"]),1)
+        _, detail = self.post("catalog", {"id":search["players"][0]["id"]})
+        self.assertTrue(detail["player"]["games"])
+        _, confirmed=self.post("confirm",{"platform":"Yahoo","scoring":"PPR","raw":"WR | Justin Jefferson | starter"})
+        self.assertEqual(confirmed["state"]["team"]["players"][0]["nflId"],detail["player"]["id"])
+        _, brief=self.post("week",{"week":13})
+        self.assertIn("points/game",brief["rows"][0]["observation"])
+        _, chat=self.post("chat",{"question":"My roster stats"})
+        self.assertIn("Justin Jefferson",chat["state"]["messages"][-1]["reply"]["text"])
+        _, saved=self.post("save")
+        self.post("logout")
+        self.assertNotEqual(self.post("state")[1]["profileId"],guest["profileId"])
+        self.assertEqual(self.post("resume",{"code":saved["recovery"]})[1]["profileId"],guest["profileId"])
+
     def test_companion(self):
         self.conn.request("GET", "/")
         r = self.conn.getresponse()
         self.assertEqual(r.status, 200)
-        self.assertIn(b"GameDay IQ", r.read())
+        self.assertIn(b"GameDayIQ", r.read())
         self.assertEqual(self.post("state")[0], 200)
         for question in ("Teach me fantasy football", "Try a practice lineup", "Start Alex Lane"):
             status, result = self.post("chat", {"question":question})
