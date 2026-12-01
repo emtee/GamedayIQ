@@ -1,6 +1,33 @@
 # GameDay IQ
 
-Local development and verification history are tracked in [VERSIONS.md](VERSIONS.md).
+## Local implementation · December 2, 2026
+
+GameDay IQ opens directly into guest chat. The four starters lead to roster review, playoff preparation, a season-context lesson and beginner education. A manager can paste a roster or upload a cropped PNG/JPEG, correct the extracted rows, review each player and confirm an audit. A rookie can work through a fictional WR comparison without registering. All transactions stay on the original league platform.
+
+### Run locally
+
+Use Node 22.14+ with built-in SQLite, npm and Python 3 for the HTTP verification suite. Tesseract on PATH enables screenshot reading. Manual input works independently.
+
+```sh
+npm ci
+npm run build
+npm test
+python3 tests/http_smoke.py
+npm start
+```
+
+Open http://127.0.0.1:8765. The server only listens on loopback. After building, opening `dist/fieldbook.html` directly provides an in-memory preview with the same lessons and roster review. Saved profiles and image extraction require the server.
+
+### Implementation decisions and remaining gates
+
+- **Architecture.** Ionic React owns shell and scrolling. Tailwind and custom CSS implement the charcoal/lime design. Capacitor has a web build configuration. The local server uses Node HTTP and SQLite to run with the cached toolchain and share the decision engine across transports. FastAPI, Postgres and Docker remain deployment proposals. No inference API, remote analytics or paid dependency is configured.
+- **Evidence.** The companion supplies local rules-based lessons and user-confirmed facts. The WR exercise uses fictional players. A roster audit flags confirmed bye, out and locked statuses, counts coverage and explains missing inputs. Unknown scoring is explicit. Derived player keys identify import rows locally. Canonical NFL IDs, current statistics, injury checks and real playoff schedules require validated feeds.
+- **Privacy.** Profiles use random recovery keys and HTTP-only same-site session cookies. The server retains key hashes and up to 24 exchanges. Sign-out revokes the session, deletion removes the profile and its sessions, export produces JSON. Guest expiry is seven days with cleanup on guest creation. SQLite contains plaintext conversation and roster data on the local machine. OCR pipes images to Tesseract. Only aggregate daily operation counts are recorded as metrics.
+- **Verification.** See [VERSIONS.md](VERSIONS.md) for test outcomes and limits. This checkout was initialized against the founder’s empty GitHub repository. The project root in the managed session had read-only Git metadata, so the checkout lives in its own writable subdirectory.
+- **Hosting decision.** The configured Hetzner alias resolved, but SSH to port 22 was denied locally before a handshake. Host identity, CPU/RAM headroom, disk, service isolation, bandwidth, backups and restore remain unverified. No deployment was attempted. Before enabling remote access, inspect the host, stage a separate service/database, verify TLS, backup restoration and rollback, and run a representative load test.
+- **Next product milestones.** Validate device keyboards, layouts and installability. Extend the rule set with confirmed lineup slots, waiver availability, manager preferences and opponent context. Verify data rights, freshness and a baseline backtest before live recommendations. Trial entitlements, opt-in alerts and delivery scheduling, cohort analytics, non-binding pricing tests and user recruitment remain beta work. No billing or live sports feed is active.
+
+The original brief below preserves the rationale, superseded decisions and launch hypotheses in the founder’s document.
 
 ## Original product brief, preserved December 2, 2026
 
