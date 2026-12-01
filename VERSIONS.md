@@ -31,3 +31,19 @@ The time-ordered baseline comparison covered 2,206 player games. Prior-three mea
 
 ### 2026-12-02 · Local startup and first publication
 Added a macOS launcher that resolves the checkout before starting npm and reuses the existing SQLite database. Documented recovery from a stale or inaccessible working directory, Google test origins and guest continuity. Rechecked the signed-account and session tests. Local port binding remains restricted in the managed terminal.
+
+### 2026-12-02 · Workspace recovery and repeat verification
+
+Materialized tracked files from `df8b8ad` into the requested empty workspace, preserving the original repository. Destination Git metadata remains read-only: fetch failed at `.git/FETCH_HEAD`, so no history import, new commit or push is claimed. Preserved the source ancestry in `GameDayIQ-history.bundle` for recovery.
+
+Installed dependencies, migrated schema 2 and passed `npm run verify`: production build, all 14 Node tests and all four process-level HTTP tests, including OCR. Expanded the acceptance script to mobile 390 × 844 and desktop 1440 × 900 with identity reload, reviewed real-player roster, recommendation, statistics, both themes, save/recovery and deletion. Syntax checked; browser execution remains unverified.
+
+Runtime blockers reproduced: `npm start` → `listen EPERM 127.0.0.1:8765`; actual in-app browser → `ERR_CONNECTION_REFUSED`; Chrome test launch → `SIGABRT`. No listener or pushed milestone exists. Next step requires a session with Git metadata writes, loopback listening and Chrome execution, followed by the browser acceptance pass and incremental commits/push. Google client configuration and wider beta gates remain as recorded above.
+
+### 2026-12-02 · Local MVP acceptance
+
+Verified Git object and ref writes, a loopback HTTP listener and installed Chrome launch. Imported the seven original commits through `df8b8ad` from the local bundle, preserving workspace edits and the source checkout. Kept the bundle and SQLite databases out of Git.
+
+Passed `npm ci`, `npm run migrate` and `npm run verify` with schema 2, 866 bundled players, the production build, 14 Node tests and four HTTP integration tests including OCR. `npm run test:browser` passed in Chrome at 390 × 844 with touch emulation and 1440 × 900 on a disposable SQLite database. Both viewports covered guest identity after reload, beginner practice, roster review and audit, estimates and lineup eligibility, player search and dated statistics, light and dark persistence, first save preserving the guest ID, roster recovery, deletion and rejection of the old recovery key. Fixed browser test selectors and added a check for the visible statistics source and date.
+
+Live Google sign-in, physical iOS and Android acceptance, licensed injury and lineup-lock data, and hosted beta validation remain open. `npm audit --omit=dev` found zero advisories on the locked runtime dependencies. The development dependency advisories remain open. See the [beta requirements](README.md#before-inviting-beta-users).
