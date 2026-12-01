@@ -1,1 +1,5 @@
-{"appId":"app.gamedayiq.companion","appName":"GameDay IQ","webDir":"dist"}
+{
+  "appId": "app.gamedayiq.companion",
+  "appName": "GameDay IQ",
+  "webDir": "dist"
+}

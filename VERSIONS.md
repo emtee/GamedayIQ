@@ -11,3 +11,10 @@ Added deterministic guest education, practice choices, reviewed roster parsing a
 
 ### 2026-12-02 · Local companion
 Built Ionic React guest chat, roster review, optional local Tesseract OCR, SQLite sessions and recovery-key profiles. The confirmed roster and scoring settings feed the same deterministic engine used by the standalone preview. Seven Node tests and two process-level HTTP tests passed, including OCR of a synthetic roster, confirmation, profile isolation, resume and deletion.
+
+### 2026-12-02 · Goal-sensitive comparison and verification
+Managers can compare two confirmed, same-position players using their own point ranges and an open-slot eligibility check. A downside or upside goal selects the corresponding estimate. Ties stay ties. A roster older than seven days requires refresh. Added PNG install icons, a self-contained preview and a mobile Chrome smoke command.
+
+Verified a clean locked install, production build, nine Node tests (rules, privacy and React/Ionic controls), and two real HTTP integration tests (including successful local image OCR). The HTTP tests start the application in a separate process, exercise HTTP over an inherited connected socket and stop it. Rendered-control tests use a simulated DOM. No visual viewport or physical-device acceptance is claimed.
+
+The managed terminal denied binding a TCP port. Chrome exited during launch, and the integrated browser disallowed local file URLs. No web server remains listening. Run the browser smoke with the server listening to finish viewport acceptance. SSH port 22 was denied before host identification; server capacity and remote deployment remain pending. Local history starts at 209668a, followed by 01eff63 and 2d342d3. No remote push or release tag.
