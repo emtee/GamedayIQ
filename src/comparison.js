@@ -53,6 +53,13 @@ export function compareSlot(team, input) {
   return {
     version: 1,
     kind: "comparison",
+    goal: input.goal,
+    scoring: team.scoring,
+    options: choices.map((p, i) => ({
+      name: p.name,
+      range: ranges[i],
+      preferred: !tied && i === pick,
+    })),
     text:
       text +
       " You supplied " +

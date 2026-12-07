@@ -1,4 +1,7 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
+import { IonSegment, IonSegmentButton } from "@ionic/react";
+import { Icon } from "./Icon.jsx";
+import { PlayerProfile } from "./PlayerProfile.jsx";
 const date = (s) =>
   new Date(s).toLocaleDateString(undefined, {
     month: "short",
@@ -6,12 +9,12 @@ const date = (s) =>
     year: "numeric",
     timeZone: "UTC",
   });
-export function Appearance() {
+export function Appearance({ visible }) {
   const [mode, setMode] = useState(() => {
     try {
-      return localStorage.getItem("gdiq-appearance") || "system";
+      return localStorage.getItem("gdiq-appearance") || "dark";
     } catch {
-      return "system";
+      return "dark";
     }
   });
   useEffect(() => {
@@ -31,20 +34,49 @@ export function Appearance() {
     } catch {}
     return () => media.removeEventListener?.("change", apply);
   }, [mode]);
+  if (!visible) return null;
   return (
-    <label>
-      Appearance
-      <select value={mode} onChange={(e) => setMode(e.target.value)}>
-        <option value="system">Device setting</option>
-        <option value="light">Light</option>
-        <option value="dark">Dark</option>
-      </select>
-    </label>
+    <section className="appearanceCard" aria-labelledby="appearance-title">
+      <h2 id="appearance-title">Appearance</h2>
+      <IonSegment
+        mode="ios"
+        aria-label="Appearance"
+        value={mode}
+        onIonChange={(event) => {
+          if (["dark", "light", "system"].includes(event.detail.value))
+            setMode(event.detail.value);
+        }}
+      >
+        {[
+          ["dark", "moon", "Dark"],
+          ["light", "sun", "Light"],
+          ["system", "device", "Device"],
+        ].map(([value, icon, label]) => (
+          <IonSegmentButton
+            mode="ios"
+            key={value}
+            value={value}
+            layout="icon-start"
+          >
+            <span>
+              <Icon name={icon} />
+              {label}
+            </span>
+          </IonSegmentButton>
+        ))}
+      </IonSegment>
+    </section>
   );
 }
-export function Players({ call, initialName = "", onAsk, add }) {
+export function Players({
+  call,
+  initialName = "",
+  initialId = "",
+  onAsk,
+  add,
+}) {
   const [q, setQ] = useState(initialName),
-    [id, select] = useState(""),
+    [id, select] = useState(initialId),
     [result, setResult] = useState(null),
     [error, setError] = useState(""),
     [retry, refresh] = useState(0);
@@ -68,25 +100,26 @@ export function Players({ call, initialName = "", onAsk, add }) {
       clearTimeout(timer);
     };
   }, [id, q, retry]);
-  const p = result?.player,
-    g = p?.games.at(-1),
-    recent = p?.games.slice(-5) || [];
   return (
-    <section>
-      <div className="eyebrow">NFL • Player index</div>
-      <h1 className="screenTitle">{p ? p.name : "Players"}</h1>
+    <section className="playerExplorer">
       {id ? (
-        <button onClick={() => select("")}>← Player search</button>
+        <button className="playerBack fadeEdge" onClick={() => select("")}>
+          ← Player search
+        </button>
       ) : (
-        <label>
-          Search name or team
-          <input
-            placeholder="e.g. Justin Jefferson or MIN"
-            value={q}
-            maxLength={80}
-            onChange={(e) => setQ(e.target.value)}
-          />
-        </label>
+        <>
+          <h1 className="screenTitle">Players</h1>
+          <label className="catalogSearch">
+            <Icon name="search" />
+            <input
+              aria-label="Search name or team"
+              placeholder="e.g. Justin Jefferson or MIN"
+              value={q}
+              maxLength={80}
+              onChange={(e) => setQ(e.target.value)}
+            />
+          </label>
+        </>
       )}
       {error && (
         <p role="alert">
@@ -94,7 +127,7 @@ export function Players({ call, initialName = "", onAsk, add }) {
         </p>
       )}
       {!error && !result && <p role="status">Loading player data…</p>}
-      {result && !id && (
+      {result?.players && !id && (
         <>
           <p>
             <small>
@@ -102,7 +135,7 @@ export function Players({ call, initialName = "", onAsk, add }) {
               Showing up to 60 matches
             </small>
           </p>
-          <div className="playerList">
+          <div className="catalogRows">
             {result.players.map((p) => (
               <button key={p.id} onClick={() => select(p.id)}>
                 <span className="position">{p.position}</span>
@@ -116,167 +149,184 @@ export function Players({ call, initialName = "", onAsk, add }) {
           )}
         </>
       )}
-      {p && (
-        <>
-          <div className="playerBanner">
-            <div>
-              <span className="eyebrow">
-                {p.team} • {result.season} SEASON ROSTER
-              </span>
-              <h2>{p.name}</h2>
-            </div>
-            <b>{p.position}</b>
-          </div>
-          {g ? (
-            <>
-              <h3>
-                Week {g.week} against {g.opponent}
-              </h3>
-              <div className="metricGrid">
-                {[
-                  ["PPR points", g.ppr],
-                  ["Pass yards", g.pass],
-                  ["Rush yards", g.rush],
-                  ["Rec. yards", g.receive],
-                ].map(([k, v]) => (
-                  <div key={k}>
-                    <small>{k}</small>
-                    <strong>{v ?? "—"}</strong>
-                  </div>
-                ))}
-              </div>
-              <h3>Recent PPR points</h3>
-              <div className="bars">
-                {recent.map((g) => (
-                  <div key={g.week}>
-                    <span>{g.ppr ?? "—"}</span>
-                    <i
-                      style={{
-                        height: Math.max(
-                          3,
-                          (Math.max(0, g.ppr) /
-                            Math.max(1, ...recent.map((r) => r.ppr))) *
-                            68,
-                        ),
-                      }}
-                    />
-                    <small>W{g.week}</small>
-                  </div>
-                ))}
-              </div>
-            </>
-          ) : (
-            <p>No weekly stat line is available for this player.</p>
-          )}
-          <p>
-            <small>
-              Observed results · {result.source} · Stats snapshot{" "}
-              {date(result.asOf.stats)}
-            </small>
-          </p>
-          <details>
-            <summary>{p.team} schedule</summary>
-            {result.schedule.map((g) => (
-              <p key={g.week}>
-                Week {g.week} · {g.away} at {g.home} ·{" "}
-                {g.awayScore === null
-                  ? "Score unavailable"
-                  : g.awayScore + "–" + g.homeScore}
-              </p>
-            ))}
-            <small>Schedule snapshot {date(result.asOf.schedule)}</small>
-          </details>
-          <button onClick={() => add(p)}>Review for my roster</button>{" "}
-          <button onClick={() => onAsk("Show stats for " + p.name)}>
-            Discuss {p.name}
-          </button>
-        </>
+      {id && result?.player && (
+        <PlayerProfile
+          key={id}
+          result={result}
+          date={date}
+          onAsk={onAsk}
+          add={add}
+        />
       )}
     </section>
   );
 }
-export function Team({ team, edit, inspect, call }) {
-  const [week, W] = useState(13),
-    [brief, B] = useState(null),
-    [error, E] = useState("");
+function WeekSelector({ week, onSelect }) {
+  const strip = useRef(null);
+  useEffect(() => {
+    const active = strip.current?.querySelector('[aria-pressed="true"]');
+    if (active)
+      strip.current.scrollLeft =
+        active.offsetLeft -
+        (strip.current.clientWidth - active.offsetWidth) / 2;
+  }, [week]);
+  return (
+    <section className="weekSelector" aria-label="Matchup week">
+      <div className="sectionHeading">
+        <h2>Matchup week</h2>
+        <div className="weekArrows">
+          <button
+            aria-label="Previous week"
+            disabled={week === 1}
+            onClick={() => onSelect(week - 1)}
+          >
+            ‹
+          </button>
+          <button
+            aria-label="Next week"
+            disabled={week === 18}
+            onClick={() => onSelect(week + 1)}
+          >
+            ›
+          </button>
+        </div>
+      </div>
+      <div className="weekStrip" ref={strip}>
+        {Array.from({ length: 18 }, (_, i) => i + 1).map((w) => (
+          <button
+            key={w}
+            className="fadeEdge"
+            aria-pressed={w === week}
+            onClick={() => onSelect(w)}
+          >
+            Week {w}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+export function Team({ team, edit, inspect, call, week, setWeek }) {
+  const [brief, setBrief] = useState(null),
+    [error, setError] = useState("");
   useEffect(() => {
     let active = true;
-    B(null);
-    E("");
+    setBrief(null);
+    setError("");
     if (team)
       call("week", { week })
-        .then((v) => active && B(v))
-        .catch((e) => active && E(e.message));
+        .then((result) => active && setBrief(result))
+        .catch((e) => active && setError(e.message));
     return () => {
       active = false;
     };
   }, [team, week]);
-  return (
-    <section>
-      <div className="eyebrow">Fantasy team</div>
-      <h1 className="screenTitle">My roster</h1>
-      {team ? (
-        <>
-          <div className="playerBanner">
-            <div>
-              <small>
-                {team.platform} • {team.scoring} scoring
-              </small>
-              <h2>{team.players.length} players</h2>
-            </div>
-            <b>{team.scoring === "Unknown" ? "—" : team.scoring}</b>
-          </div>
+  if (!team)
+    return (
+      <section className="rosterView">
+        <h1 className="screenTitle">My roster</h1>
+        <div className="rosterSummary">
           <p>
-            <small>Confirmed {date(team.updated)}</small>
+            Bring in your fantasy roster to review lineup choices and weekly
+            matchups.
           </p>
-          <label>
-            Matchup week
-            <select value={week} onChange={(e) => W(Number(e.target.value))}>
-              {Array.from({ length: 18 }, (_, i) => (
-                <option key={i} value={i + 1}>
-                  Week {i + 1}
-                </option>
-              ))}
-            </select>
-          </label>
-          {error && <p role="alert">{error}</p>}
-          {brief && (
-            <p>
-              <small>
-                {brief.season} · Schedule {date(brief.asOf.schedule)} · Stats{" "}
-                {date(brief.asOf.stats)} · {brief.source}
-              </small>
-            </p>
-          )}
-          <div className="playerList">
-            {team.players.map((p) => (
-              <button key={p.id} onClick={() => inspect(p.name)}>
-                <span className="position">{p.position}</span>
-                <strong>
-                  {p.name}
-                  <small className="playerNote">
-                    {brief?.rows.find((r) => r.id === p.id)?.opponent &&
-                      "vs " +
-                        brief.rows.find((r) => r.id === p.id).opponent +
-                        " · "}
-                    {brief?.rows.find((r) => r.id === p.id)?.observation}
-                  </small>
-                </strong>
-                <span>{p.role} ↗</span>
-              </button>
-            ))}
-          </div>
-          <Waivers call={call} team={team} />
-        </>
-      ) : (
-        <p>
-          Import the players from your fantasy league to review lineup choices
-          and track their observed NFL performance.
+          <button className="primary" onClick={edit}>
+            Import my roster
+          </button>
+        </div>
+      </section>
+    );
+  const groups = {
+    Starters: [],
+    Bench: [],
+    Availability: [],
+    "Needs review": [],
+  };
+  const practice = team.platform === "Practice";
+  for (const p of team.players) {
+    const group =
+      (!practice && !p.nflId) || p.role === "unknown"
+        ? "Needs review"
+        : { starter: "Starters", bench: "Bench" }[p.role] || "Availability";
+    groups[group].push(p);
+  }
+  const weekly = new Map(
+    (brief?.week === week ? brief.rows : []).map((r) => [r.id, r]),
+  );
+  return (
+    <section className="rosterView">
+      <h1 className="screenTitle">My roster</h1>
+      <div className="rosterSummary">
+        <div>
+          <small>
+            {team.platform} · {team.scoring} scoring
+          </small>
+          <h2>{team.players.length} players</h2>
+          <span>Confirmed {date(team.updated)}</span>
+        </div>
+        <button className="fadeEdge" onClick={edit}>
+          Edit roster
+        </button>
+      </div>
+      <WeekSelector week={week} onSelect={setWeek} />
+      {error && <p role="alert">{error}</p>}
+      {brief?.week === week ? (
+        <p className="rosterSource">
+          {brief.season} · Schedule {date(brief.asOf.schedule)} · Stats{" "}
+          {date(brief.asOf.stats)} · {brief.source}
         </p>
+      ) : (
+        !error && <p role="status">Loading week {week}…</p>
       )}
-      <button className="primary" onClick={edit}>
-        {team ? "Edit roster" : "Import my roster"}
-      </button>
+      {Object.entries(groups).map(
+        ([label, players]) =>
+          players.length > 0 && (
+            <section className="rosterGroup" key={label}>
+              <h2>
+                {label} <small>{players.length}</small>
+              </h2>
+              <ul>
+                {players.map((p) => {
+                  const line = weekly.get(p.id);
+                  const unmatched = !practice && !p.nflId;
+                  return (
+                    <li key={p.id}>
+                      <button
+                        onClick={() =>
+                          unmatched || practice
+                            ? edit()
+                            : inspect(p.name, p.nflId)
+                        }
+                      >
+                        <span className="position">{p.position}</span>
+                        <span className="rosterName">
+                          <strong>{p.name}</strong>
+                          <small>
+                            {unmatched
+                              ? p.role + " · Check name and position"
+                              : practice
+                                ? p.role + " · Practice player"
+                                : (line?.opponent
+                                    ? "vs " + line.opponent + " · "
+                                    : "") + (line?.observation || p.role)}
+                          </small>
+                        </span>
+                        <span className="rowAction">
+                          {unmatched || practice
+                            ? "Edit"
+                            : p.role === "starter" || p.role === "bench"
+                              ? "↗"
+                              : p.role + " ↗"}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ),
+      )}
+      <Waivers call={call} team={team} />
     </section>
   );
 }
@@ -333,6 +383,7 @@ function Waivers({ call, team }) {
     <details>
       <summary>Compare available waiver players</summary>
       <form
+        className="spacedFields"
         onSubmit={async (e) => {
           e.preventDefault();
           B(true);
@@ -377,7 +428,9 @@ function Waivers({ call, team }) {
           <input type="checkbox" required style={{ width: "auto" }} /> I
           confirmed these players are available in my league.
         </label>
-        <button disabled={busy}>Review shortlist</button>
+        <button className="primary" disabled={busy}>
+          Review shortlist
+        </button>
       </form>
       {error && <p role="alert">{error}</p>}
       {result && (

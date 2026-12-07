@@ -57,6 +57,40 @@ const answer = (text, chips = [], kind = "answer") => ({
   text,
   chips,
 });
+export function rosterTakeaway(team) {
+  const flags = team.players.filter((p) =>
+    ["bye", "out", "locked"].includes(p.role),
+  );
+  const benchCount = team.players.filter((p) => p.role === "bench").length;
+  const first = flags[0];
+  const headline = first
+    ? flags.length === 1
+      ? first.name +
+        {
+          bye: " has a bye.",
+          out: " is listed as out.",
+          locked: " is locked.",
+        }[first.role]
+      : flags.length + " players have lineup restrictions."
+    : benchCount === 1
+      ? "You have one confirmed bench option."
+      : benchCount
+        ? "You have " + benchCount + " confirmed bench options."
+        : "Your roster has no confirmed bench cover.";
+  return {
+    headline,
+    actions: [
+      flags.length
+        ? "Review flagged players on your league platform."
+        : "Check starter availability before kickoff.",
+      team.scoring === "Unknown"
+        ? "Confirm your league’s scoring format."
+        : benchCount
+          ? "Check which open slots your bench can fill."
+          : "Identify an eligible backup for your starters.",
+    ],
+  };
+}
 export function audit(team) {
   if (team.updated && Date.now() - Date.parse(team.updated) > 7 * 86400000)
     return answer(
@@ -71,7 +105,7 @@ export function audit(team) {
     ["bye", "out", "locked"].includes(p.role),
   );
   const bench = team.players.filter((p) => p.role === "bench");
-  return answer(
+  const reply = answer(
     "Your roster has " +
       team.players.length +
       " players across " +
@@ -96,6 +130,7 @@ export function audit(team) {
     ["Explain scoring", "Playoff checklist", "Update my roster"],
     "audit",
   );
+  return { ...reply, assessment: rosterTakeaway(team) };
 }
 export function respond(question, team, stage = "") {
   const q = question.toLowerCase().trim();

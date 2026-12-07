@@ -6,6 +6,8 @@ import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { weekboard, rosterMatchup } from "./backend/weekboard.js";
+import { parseRoster } from "./src/coach.js";
 import { empty, transition } from "./src/session.js";
 
 import {
@@ -128,6 +130,13 @@ export function service(
       unsubscribe(db, data.token);
       return { ok: true };
     }
+    if (action === "review") {
+      if (typeof data.raw !== "string" || data.raw.length > 8000)
+        throw failure("Roster text must be under 8,000 characters.");
+      const team = { platform: data.platform, players: parseRoster(data.raw) };
+      enrichRoster(db, team);
+      return { players: team.players };
+    }
     if (action === "catalog") return catalog(db, data);
     if (action === "waivers") {
       if (
@@ -141,6 +150,13 @@ export function service(
         data.raw,
         data.goal,
       );
+    }
+    if (action === "rostermatchup")
+      return rosterMatchup(db, JSON.parse(profile.state).team, data.practice === true);
+    if (action === "weekboard") {
+      const players = JSON.parse(profile.state).team?.players || [];
+      const teamFor = db.prepare("SELECT team FROM nfl_players WHERE id=?");
+      return {...weekboard(db, data.week), rosterTeams: [...new Set(players.filter(p => p.nflId).map(p => teamFor.get(p.nflId)?.team).filter(Boolean))]};
     }
     if (action === "week")
       return weeklyBrief(db, JSON.parse(profile.state).team, data.week);

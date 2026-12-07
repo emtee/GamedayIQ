@@ -59,6 +59,18 @@ class HTTPJourney(unittest.TestCase):
             capture_output=True,text=True,timeout=25)
         self.assertEqual(outcome.returncode,0,outcome.stdout+outcome.stderr)
 
+    def test_review_matches_before_saving(self):
+        self.post("state")
+        draft = {"platform": "ESPN", "raw": "WR | Christian McCaffrey | bench"}
+        status, result = self.post("review", draft)
+        self.assertEqual(status, 200)
+        self.assertNotIn("nflId", result["players"][0])
+        draft["raw"] = "RB | Christian McCaffrey | bench"
+        _, corrected = self.post("review", draft)
+        self.assertTrue(corrected["players"][0]["nflId"])
+        _, profile = self.post("state")
+        self.assertIsNone(profile["state"]["team"])
+
     def test_manager_data_journey(self):
         _, guest = self.post("state")
         self.assertRegex(guest["profileId"], "^[0-9a-f]{32}$")

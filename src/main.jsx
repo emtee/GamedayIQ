@@ -6,18 +6,17 @@ import "./generated.css";
 import { Appearance, Players, Team, SleeperImport } from "./League.jsx";
 import { Reminder } from "./Reminder.jsx";
 import { GoogleLogin } from "./SignIn.jsx";
+import { MainNavigation } from "./MainNavigation.jsx";
+import { Icon } from "./Icon.jsx";
+import { ComposerTools } from "./ComposerTools.jsx";
+import { LineupCard } from "./LineupCard.jsx";
+import { WeekBoard, HomeWeek, AlertBell } from "./WeekBoard.jsx";
+import { PracticeScenarios } from "./PracticeScenarios.jsx";
 import SlotForm from "./SlotForm.jsx";
 import { empty, transition } from "./session.js";
-import { starters, practice, parseRoster, edition } from "./coach.js";
+import { starters, practice, parseRoster, rosterTakeaway, edition } from "./coach.js";
 setupIonicReact({ mode: "md", animated: false });
 const standalone = location.protocol === "file:";
-const labels = [
-  "Roster review",
-  "Postseason strategy",
-  "Season briefing",
-  "Rookie field guide",
-];
-const glyphs = ["▦", "⚑", "≋", "◎"];
 async function call(action, data = {}) {
   const image = action === "ocr";
   const res = await fetch("/api/" + action, {
@@ -62,8 +61,83 @@ function Playbook() {
     </div>
   );
 }
-function Roster({ team, onConfirm, busy, sleeperEnabled, draftPlayer }) {
+function RosterAssessment({ reply, team }) {
+  const assessment = reply.assessment ?? (team && rosterTakeaway(team));
+  const positions = new Set(team?.players.map(p => p.position)).size;
+  return (
+    <section className="decisionCard assessmentCard" aria-label="Roster assessment">
+      <p className="assessmentLabel">Roster assessment</p>
+      <h3>{assessment?.headline ?? reply.text.split(". ")[0] + "."}</h3>
+      {assessment && <ul className="assessmentActions">
+        {assessment.actions.map(action => <li key={action}>{action}</li>)}
+      </ul>}
+      <details className="evidenceDisclosure">
+        <summary><Icon name="file" />Roster evidence</summary>
+        {team ? (
+          <>
+            <p>{team.players.length} {team.players.length === 1 ? "player" : "players"} across {positions} {positions === 1 ? "position" : "positions"} · {team.scoring === "Unknown" ? "Scoring unconfirmed" : team.scoring + " scoring"}</p>
+            <p>{team.platform} · Confirmed {new Date(team.updated).toLocaleString()}</p>
+            <ul>{team.players.map(p => <li key={p.id}>{p.position} · {p.name} · {p.role}</li>)}</ul>
+            <p>Opponent, league slots and verified projections are unavailable. Lineup optimization and playoff odds are pending.</p>
+          </>
+        ) : <p>{reply.text}</p>}
+      </details>
+    </section>
+  );
+}
+function RecentSearches({ messages, onOpen }) {
+  const recent = [];
+  const seen = new Set();
+  for (
+    let index = messages.length - 1;
+    index >= 0 && recent.length < 2;
+    index--
+  ) {
+    const { question, reply } = messages[index];
+    if (question === "Confirm reviewed roster" && reply.kind === "audit")
+      continue;
+    if (
+      question === "Compare one open lineup slot" &&
+      reply.kind === "comparison"
+    )
+      continue;
+    if (seen.has(question)) continue;
+    seen.add(question);
+    recent.push({ question, index });
+  }
+  return (
+    <section className="recentSearches" aria-labelledby="recent-title">
+      <h2 id="recent-title">Recent Searches</h2>
+      {recent.length ? (
+        <ul>
+          {recent.map(({ question, index }) => (
+            <li key={index}>
+              <button onClick={() => onOpen(index)}>
+                <span className="conversationIcon" aria-hidden="true">
+                  <Icon name="chat" />
+                </span>
+                <span className="historyQuestion">{question}</span>
+                <Icon name="right" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>Your football questions will appear here.</p>
+      )}
+    </section>
+  );
+}
+function Roster({
+  team,
+  onConfirm,
+  busy,
+  sleeperEnabled,
+  draftPlayer,
+  draftText,
+}) {
   const [raw, setRaw] = useState(() => {
+    if (draftText != null) return draftText;
     const rows = (team?.players || []).map((p) =>
       [p.position, p.name, p.role].join(" | "),
     );
@@ -85,6 +159,25 @@ function Roster({ team, onConfirm, busy, sleeperEnabled, draftPlayer }) {
   const [rows, setRows] = useState(null),
     [err, error] = useState(""),
     [loading, setLoading] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [correction, setCorrection] = useState("");
+  async function review(text) {
+    setLoading(true);
+    error("");
+    try {
+      const reviewed =
+        standalone || platform === "Practice"
+          ? parseRoster(text)
+          : (await call("review", { raw: text, platform })).players;
+      setRows(reviewed);
+      setRaw(text);
+      setEditing(null);
+    } catch (ex) {
+      error(ex.message);
+    } finally {
+      setLoading(false);
+    }
+  }
   async function upload(e) {
     const file = e.target.files[0];
     if (!file) return;
@@ -106,123 +199,209 @@ function Roster({ team, onConfirm, busy, sleeperEnabled, draftPlayer }) {
     }
   }
   return (
-    <section className="panel">
-      <h3>Roster review</h3>
-      {sleeperEnabled && (
-        <SleeperImport
-          call={call}
-          load={(d) => {
-            setRaw(d.raw);
-            setPlatform(d.platform);
-            setScoring(d.scoring);
-            setRows(null);
-          }}
-        />
-      )}
-      <p>
-        One line per player. Check the spelling, position and status against
-        your league.
-      </p>
-      <div className="pair">
-        {[
-          [
-            platform,
-            setPlatform,
-            ["ESPN", "Yahoo", "Sleeper", "Other", "Practice"],
-            "Platform",
-          ],
-          [
-            scoring,
-            setScoring,
-            ["Unknown", "PPR", "Half-PPR", "Standard"],
-            "Scoring",
-          ],
-        ].map(([v, set, opts, label]) => (
-          <label key={label}>
-            {label}
-            <select
-              value={v}
-              onChange={(e) => {
-                set(e.target.value);
+    <section className="panel importCard" aria-label="Roster review">
+      <h3>{rows ? "Review your players" : "Import your roster"}</h3>
+      <fieldset className="importFields" disabled={loading || busy}>
+        {!rows && (
+          <>
+            {sleeperEnabled && (
+              <SleeperImport
+                call={call}
+                load={(d) => {
+                  setRaw(d.raw);
+                  setPlatform(d.platform);
+                  setScoring(d.scoring);
+                  setRows(null);
+                }}
+              />
+            )}
+            <p>
+              One line per player. Check the spelling, position and status
+              against your league.
+            </p>
+            <div className="pair">
+              {[
+                [
+                  platform,
+                  setPlatform,
+                  ["ESPN", "Yahoo", "Sleeper", "Other", "Practice"],
+                  "Platform",
+                ],
+                [
+                  scoring,
+                  setScoring,
+                  ["Unknown", "PPR", "Half-PPR", "Standard"],
+                  "Scoring",
+                ],
+              ].map(([v, set, opts, label]) => (
+                <label key={label}>
+                  {label}
+                  <select
+                    value={v}
+                    onChange={(e) => {
+                      set(e.target.value);
+                      setRows(null);
+                    }}
+                  >
+                    {opts.map((o) => (
+                      <option key={o}>{o}</option>
+                    ))}
+                  </select>
+                </label>
+              ))}
+            </div>
+            <label>
+              Player rows
+              <textarea
+                value={raw}
+                maxLength={8000}
+                rows={4}
+                placeholder="WR | Full name | bench"
+                onChange={(e) => {
+                  setRaw(e.target.value);
+                  setRows(null);
+                }}
+              />
+            </label>
+            <small>
+              Statuses: starter, bench, bye, out, locked or unknown.
+            </small>
+            <div className="chips">
+              <button
+                onClick={() => {
+                  setRaw(practice);
+                  setPlatform("Practice");
+                  setScoring("PPR");
+                  setRows(null);
+                  error("");
+                }}
+              >
+                Use practice roster
+              </button>
+              {!standalone && (
+                <label className="upload">
+                  {loading ? "Reading image…" : "Read screenshot"}
+                  <input
+                    aria-label="Roster screenshot"
+                    type="file"
+                    accept="image/png,image/jpeg"
+                    disabled={loading}
+                    onChange={upload}
+                  />
+                </label>
+              )}
+            </div>
+            <small>
+              {standalone
+                ? "Screenshot reading is available on the local server."
+                : "Upload only your roster. Crop out account details. Images are processed in memory."}
+            </small>
+          </>
+        )}
+        {rows && (
+          <>
+            <p>
+              {platform} · {scoring} scoring · {rows.length} players
+            </p>
+            <ul className="reviewRows">
+              {rows.map((p, index) => (
+                <li key={p.id}>
+                  <div className="reviewIdentity">
+                    <span className="position">{p.position}</span>
+                    <div>
+                      <strong>{p.name}</strong>
+                      <small>
+                        {p.role} ·{" "}
+                        {platform === "Practice"
+                          ? "Practice player"
+                          : standalone
+                            ? "Offline entry"
+                            : p.nflId
+                              ? "Matched"
+                              : "Needs review"}
+                      </small>
+                    </div>
+                    <button
+                      aria-label={"Edit " + p.name}
+                      onClick={() => {
+                        setEditing(index);
+                        setCorrection([p.position, p.name, p.role].join(" | "));
+                      }}
+                    >
+                      Edit
+                    </button>
+                  </div>
+                  {editing === index && (
+                    <div className="rowEditor">
+                      <label>
+                        Position | name | status
+                        <input
+                          autoFocus
+                          value={correction}
+                          onChange={(e) => setCorrection(e.target.value)}
+                        />
+                      </label>
+                      <div className="cardActions">
+                        <button
+                          disabled={!correction.trim()}
+                          onClick={() => {
+                            const lines = rows.map((player, i) =>
+                              i === index
+                                ? correction
+                                : [
+                                    player.position,
+                                    player.name,
+                                    player.role,
+                                  ].join(" | "),
+                            );
+                            review(lines.join("\n"));
+                          }}
+                        >
+                          Apply correction
+                        </button>
+                        <button onClick={() => setEditing(null)}>Cancel</button>
+                      </div>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {!standalone &&
+              platform !== "Practice" &&
+              rows.some((p) => !p.nflId) && (
+                <small>
+                  Check the name and position on flagged rows. You can keep an
+                  unmatched player on your roster. NFL stats require a catalog
+                  match.
+                </small>
+              )}
+          </>
+        )}
+        {err && <p role="alert">{err}</p>}
+        <div className="cardActions">
+          <button
+            className="primary"
+            disabled={editing !== null}
+            onClick={() =>
+              rows ? onConfirm({ raw, platform, scoring }) : review(raw)
+            }
+          >
+            {rows ? "Confirm reviewed roster" : "Review players"}
+          </button>
+          {rows && (
+            <button
+              onClick={() => {
                 setRows(null);
+                setEditing(null);
+                error("");
               }}
             >
-              {opts.map((o) => (
-                <option key={o}>{o}</option>
-              ))}
-            </select>
-          </label>
-        ))}
-      </div>
-      <label>
-        Player rows
-        <textarea
-          value={raw}
-          maxLength={8000}
-          rows={4}
-          placeholder="WR | Full name | bench"
-          onChange={(e) => {
-            setRaw(e.target.value);
-            setRows(null);
-          }}
-        />
-      </label>
-      <small>Statuses: starter, bench, bye, out, locked or unknown.</small>
-      <div className="chips">
-        <button
-          onClick={() => {
-            setRaw(practice);
-            setPlatform("Practice");
-            setScoring("PPR");
-            setRows(null);
-            error("");
-          }}
-        >
-          Use practice roster
-        </button>
-        {!standalone && (
-          <label className="upload">
-            {loading ? "Reading image…" : "Read screenshot"}
-            <input
-              aria-label="Roster screenshot"
-              type="file"
-              accept="image/png,image/jpeg"
-              disabled={loading}
-              onChange={upload}
-            />
-          </label>
-        )}
-      </div>
-      <small>
-        {standalone
-          ? "Screenshot reading is available on the local server."
-          : "Upload only your roster. Crop out account details. Images are processed in memory."}
-      </small>
-      {err && <p role="alert">{err}</p>}
-      {rows && (
-        <ul>
-          {rows.map((p) => (
-            <li key={p.id}>
-              {p.position} · {p.name} · {p.role}
-            </li>
-          ))}
-        </ul>
-      )}
-      <button
-        className="primary"
-        disabled={busy || loading}
-        onClick={() => {
-          try {
-            if (rows) onConfirm({ raw, platform, scoring });
-            else setRows(parseRoster(raw));
-            error("");
-          } catch (ex) {
-            error(ex.message);
-          }
-        }}
-      >
-        {rows ? "Confirm reviewed roster" : "Review players"}
-      </button>
+              Back to import
+            </button>
+          )}
+        </div>
+      </fieldset>
+      {loading && <p role="status">Reading roster…</p>}
     </section>
   );
 }
@@ -236,10 +415,19 @@ function App() {
     [code, setCode] = useState(""),
     [key, setKey] = useState(""),
     [deleting, setDeleting] = useState(false);
+  const [matchupWeek, setMatchupWeek] = useState(13);
+  const [weekEntry, setWeekEntry] = useState(null);
+  const practiceHome = new URLSearchParams(location.search).get("home") === "practice";
+  function openHomeWeek(week) {
+    setWeekEntry({week});
+    setScreen("This week");
+  }
+  const [draftText, setDraftText] = useState(null);
   const [draftPlayer, setDraftPlayer] = useState(null),
-    [welcome, showWelcome] = useState(false);
-  const [screen, setScreen] = useState("Companion"),
+    [welcome, showWelcome] = useState(true);
+  const [screen, setScreen] = useState(!standalone && new URLSearchParams(location.search).has("scenario") ? "Practice scenarios" : "Companion"),
     [name, searchName] = useState(""),
+    [playerId, setPlayerId] = useState(""),
     [account, setAccount] = useState({});
   const [stopToken, clearStop] = useState(() =>
     new URLSearchParams(location.search).get("unsubscribe"),
@@ -248,6 +436,8 @@ function App() {
     pending = useRef(false),
     retry = useRef(null),
     last = state.messages.at(-1);
+  const home = !settings && screen === "Companion" && (welcome || !last);
+  const requestedExchange = useRef(null);
   async function act(action, data = {}) {
     if (pending.current) return;
     pending.current = true;
@@ -262,18 +452,26 @@ function App() {
                 : transition(structuredClone(state), action, data),
           }
         : await call(action, data);
+      if (action === "compare")
+        requestedExchange.current = result.state.messages.length - 1;
       setState(result.state);
       setAccount(result);
       setSaved(!!result.saved);
       if (result.recovery) setKey(result.recovery);
       if (action === "chat") setInput("");
       if (action === "logout" || action === "delete") {
+        setMatchupWeek(13);
+        setDraftText(null);
+        setDraftPlayer(null);
         setKey("");
         setCode("");
         setDeleting(false);
         if (!standalone) setAccount(await call("state"));
       }
       if (action === "resume" || action === "login") {
+        setMatchupWeek(13);
+        setDraftText(null);
+        setDraftPlayer(null);
         setCode("");
         setKey("");
         showSettings(false);
@@ -291,9 +489,23 @@ function App() {
     if (!standalone) act("state");
   }, []);
   useEffect(() => {
-    if (last) scroll.current?.scrollToBottom?.(0);
-  }, [last]);
-  const chat = (q, player = null) => {
+    if (home || settings || screen !== "Companion") {
+      scroll.current?.scrollToTop?.(0);
+    } else if (!settings && screen === "Companion" && last) {
+      const target = document.getElementById(
+        "exchange-" + requestedExchange.current,
+      );
+      requestedExchange.current = null;
+      if (target) {
+        target.focus({ preventScroll: true });
+        target.scrollIntoView({ block: "start" });
+      } else {
+        scroll.current?.scrollToBottom?.(0);
+      }
+    }
+  }, [home, last, screen, settings]);
+  const chat = (q, player = null, raw = null) => {
+    setDraftText(raw);
     setDraftPlayer(player);
     showWelcome(false);
     setScreen("Companion");
@@ -310,53 +522,112 @@ function App() {
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
+  const composer = (
+    <div className="compose">
+      {error && (
+        <p role="alert">
+          {error} <button onClick={() => retry.current?.()}>Retry</button>
+        </p>
+      )}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (input.trim()) chat(input.trim());
+        }}
+      >
+        <input
+          aria-label="Ask a football question"
+          placeholder="Ask about football…"
+          maxLength={1200}
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+        />
+        <ComposerTools
+          key={account.profileId || "guest"}
+          busy={busy}
+          offline={standalone}
+          readImage={async (file) => (await call("ocr", file)).raw}
+          onImport={(raw) => chat("Import my roster", null, raw)}
+          onDictate={(text) =>
+            setInput((current) =>
+              [current.trim(), text.trim()]
+                .filter(Boolean)
+                .join(" ")
+                .slice(0, 1200),
+            )
+          }
+        />
+        <button
+          className="send"
+          hidden={!input.trim()}
+          disabled={busy || !input.trim()}
+          aria-label="Send question"
+        >
+          <Icon name="send" />
+        </button>
+      </form>
+      <small aria-live="polite">
+        {busy
+          ? "Working…"
+          : standalone
+            ? edition + " · Offline preview"
+            : home
+              ? ""
+              : "NFL statistics • Source dates on player cards"}
+      </small>
+    </div>
+  );
   return (
     <IonApp>
       <IonPage>
-        <header>
-          <div className="bar flex items-center justify-between">
-            <button
-              className="brand"
-              aria-label="GameDayIQ home"
-              onClick={() => {
-                setScreen("Companion");
-                showSettings(false);
-                showWelcome(true);
-              }}
-            >
-              <span className="mark">G</span>
-              <div>
-                GameDay<em>IQ</em>
-                <small className="tagline">Your game. Your edge.</small>
-              </div>
-            </button>
-            <button
-              className="profile"
-              onClick={() => showSettings(!settings)}
-              aria-expanded={settings}
-            >
-              {settings ? "Close" : saved ? "Saved profile" : "My session"}
-            </button>
-          </div>
-          {!standalone && (
-            <nav aria-label="Main navigation">
-              {["Companion", "My roster", "Players"].map((v) => (
-                <button
-                  key={v}
-                  aria-current={!settings && screen === v ? "page" : undefined}
-                  onClick={() => {
+        <header className="floatingControls">
+          <div className="controlRow">
+            {home ? (
+              <h1 id="welcome-title">Hey, coach</h1>
+            ) : (
+              <button
+                className="roundControl"
+                aria-label="GameDayIQ home"
+                title="Companion home"
+                onClick={() => {
+                  setScreen("Companion");
+                  showSettings(false);
+                  showWelcome(true);
+                }}
+              >
+                <Icon name="home" />
+              </button>
+            )}
+            <div className="headerActions">
+              {!standalone && <AlertBell team={state.team} profile={account.profileId} review={()=>{showSettings(false);setScreen("My roster");}}/>}
+              <button
+                className="roundControl"
+                aria-label={
+                  settings ? "Close" : saved ? "Saved profile" : "My session"
+                }
+                title={settings ? "Close session settings" : "Session settings"}
+                onClick={() => showSettings(!settings)}
+                aria-expanded={settings}
+              >
+                <Icon name={settings ? "close" : "session"} />
+              </button>
+              {!standalone && (
+                <MainNavigation
+                  current={settings ? null : screen}
+                  navigate={(v) => {
                     showSettings(false);
+                    setWeekEntry(null);
                     setScreen(v);
+                    if (v === "Companion") showWelcome(true);
                     searchName("");
+                    setPlayerId("");
                   }}
-                >
-                  {v}
-                </button>
-              ))}
-            </nav>
-          )}
+                />
+              )}
+            </div>
+          </div>
         </header>
-        <IonContent ref={scroll}>
+        <IonContent ref={scroll} className={home ? "homeSurface" : undefined}>
           <main>
             {stopToken && (
               <section className="panel">
@@ -378,11 +649,9 @@ function App() {
                 </button>
               </section>
             )}
-            <div hidden={!settings}>
-              <Appearance />
-            </div>
+            <Appearance visible={settings} />
             {settings && (
-              <section className="panel">
+              <section className="panel sessionCard">
                 <h2>Your session</h2>
                 <Reminder account={account} call={call} update={setAccount} />
                 {account.profileId && (
@@ -404,10 +673,14 @@ function App() {
                   <>
                     {!saved && (
                       <>
-                        <button disabled={busy} onClick={() => act("save")}>
+                        <button
+                          className="saveProfile"
+                          disabled={busy}
+                          onClick={() => act("save")}
+                        >
                           Save this profile
                         </button>
-                        <label>
+                        <label className="recoveryField">
                           Recovery key
                           <input
                             type="password"
@@ -416,6 +689,7 @@ function App() {
                           />
                         </label>
                         <button
+                          className="resumeProfile"
                           disabled={!code || busy}
                           onClick={() => act("resume", { code })}
                         >
@@ -435,14 +709,19 @@ function App() {
                     )}
                   </>
                 )}
-                <div className="chips">
-                  <button onClick={exportData}>Export my data</button>
+                <div className="dataActions">
+                  <button className="exportAction" onClick={exportData}>
+                    <Icon name="download" />
+                    Export my data
+                  </button>
                   <button
+                    className="deleteAction"
                     disabled={busy}
                     onClick={() =>
                       deleting ? act("delete") : setDeleting(true)
                     }
                   >
+                    <Icon name="trash" />
                     {deleting ? "Confirm deletion" : "Delete my data"}
                   </button>
                   {deleting && (
@@ -451,20 +730,26 @@ function App() {
                 </div>
               </section>
             )}
+            {!settings && screen === "This week" && account.profileId && <WeekBoard call={call} team={state.team} review={()=>setScreen("My roster")} initialWeek={weekEntry?.week} fromHome={!!weekEntry}/>}
+            {!settings && screen === "Practice scenarios" && <PracticeScenarios Assessment={RosterAssessment}/>}
             {!settings && screen === "Players" && (
               <Players
                 call={call}
                 initialName={name}
+                initialId={playerId}
                 add={(p) => chat("Update my roster", p)}
                 onAsk={chat}
               />
             )}
             {!settings && screen === "My roster" && (
               <Team
+                week={matchupWeek}
+                setWeek={setMatchupWeek}
                 call={call}
                 team={state.team}
                 edit={() => chat("Update my roster")}
-                inspect={(v) => {
+                inspect={(v, id) => {
+                  setPlayerId(id);
                   searchName(v);
                   setScreen("Players");
                 }}
@@ -473,51 +758,69 @@ function App() {
             {!settings &&
               screen === "Companion" &&
               (!last || welcome ? (
-                <>
-                  <div className="hero">
-                    <div>
-                      <div className="eyebrow">
-                        <i /> FOOTBALL COMPANION
-                      </div>
-                      <h1>
-                        What’s the
-                        <br />
-                        <em>game plan?</em>
-                      </h1>
-                      <p>
-                        Bring your roster, prep for the playoffs, or learn the
-                        game one play at a time.
-                      </p>
-                    </div>
-                    <Playbook />
-                  </div>
-                  {last && (
-                    <button onClick={() => showWelcome(false)}>
-                      Resume conversation
-                    </button>
+                <section
+                  className="companionHome"
+                  aria-labelledby="welcome-title"
+                >
+                  {composer}
+                  {!standalone && account.profileId && (
+                    <HomeWeek call={call} team={state.team} practice={practiceHome} openWeek={openHomeWeek} />
                   )}
-                  <div className="starters">
-                    {starters.map((s, i) => (
-                      <button disabled={busy} key={s} onClick={() => chat(s)}>
-                        <span className="tileIcon">{glyphs[i]}</span>
-                        <span>
-                          <small>{labels[i]}</small>
-                          <strong>{s}</strong>
+                  <div className="homeShortcuts">
+                    <button disabled={busy} onClick={() => chat(starters[3])}>
+                      {starters[3]}
+                    </button>
+                    {last && (
+                      <button onClick={() => showWelcome(false)}>
+                        Resume conversation
+                      </button>
+                    )}
+                  </div>
+                  <div className="journeyGrid">
+                    {starters.slice(0, 3).map((starter, index) => (
+                      <button
+                        className="journeyTile"
+                        key={starter}
+                        disabled={busy}
+                        onClick={() => chat(starter)}
+                      >
+                        {index === 0 ? (
+                          <Playbook />
+                        ) : (
+                          <span className="journeySymbol">
+                            <Icon name={index === 1 ? "flag" : "news"} />
+                          </span>
+                        )}
+                        <strong>{starter}</strong>
+                        <span className="tileArrow" aria-hidden="true">
+                          <Icon name="right" />
                         </span>
-                        <b>↗</b>
                       </button>
                     ))}
                   </div>
-                </>
+                  <RecentSearches
+                    messages={state.messages}
+                    onOpen={(index) => {
+                      requestedExchange.current = index;
+                      showWelcome(false);
+                    }}
+                  />
+                </section>
               ) : (
                 <div className="thread">
                   {state.messages.map(({ question, reply }, i) => (
-                    <article key={i}>
+                    <article key={i} id={"exchange-" + i} tabIndex={-1}>
                       <p className="user">{question}</p>
                       <div className="eyebrow">
                         <i /> GAMEDAY IQ
                       </div>
-                      <p className="reply">{reply.text}</p>
+                      {reply.kind === "audit" ? (
+                        <RosterAssessment reply={reply} team={i === state.messages.length - 1 ? state.team : null} />
+                      ) : reply.kind === "comparison" ? (
+                        <LineupCard reply={reply} />
+                      ) : (
+                        <p className="reply">{reply.text}</p>
+                      )}
                       {reply.kind === "practice" && (
                         <div className="comparison">
                           <div>
@@ -536,37 +839,31 @@ function App() {
                             <Roster
                               team={state.team}
                               sleeperEnabled={account.sleeperEnabled}
+                              key={draftText}
+                              draftText={draftText}
                               draftPlayer={draftPlayer}
                               busy={busy}
                               onConfirm={(data) => act("confirm", data)}
                             />
                           )}
                           {reply.kind === "audit" && state.team && (
-                            <details>
-                              <summary>Roster evidence</summary>
-                              <p>
-                                {state.team.platform} · User-confirmed{" "}
-                                {new Date(state.team.updated).toLocaleString()}
-                              </p>
-                              {state.team.players.map((p) => (
-                                <div key={p.id}>
-                                  {p.position} · {p.name} · {p.role}
-                                </div>
-                              ))}
-                            </details>
-                          )}
-                          {reply.kind === "audit" && state.team && (
                             <SlotForm
                               team={state.team}
+                              error={error}
                               goal={state.goal}
                               busy={busy}
                               submit={(data) => act("compare", data)}
                             />
                           )}
-                          <div className="chips">
+                          <div
+                            className="followups"
+                            role="group"
+                            aria-label="Follow-up questions"
+                          >
                             {reply.chips.map((c) => (
                               <button
                                 disabled={busy}
+                                className="fadeEdge"
                                 key={c}
                                 onClick={() => chat(c)}
                               >
@@ -574,22 +871,27 @@ function App() {
                               </button>
                             ))}
                           </div>
-                          <details>
-                            <summary>Rate this session</summary>
-                            <div className="chips">
-                              {["Useful", "Needs work"].map((v) => (
-                                <button
-                                  disabled={busy}
-                                  aria-pressed={state.feedback === v}
-                                  onClick={() => act("feedback", { value: v })}
-                                  key={v}
-                                >
-                                  {v}
-                                  {state.feedback === v ? " ✓" : ""}
-                                </button>
-                              ))}
-                            </div>
-                          </details>
+                          <div
+                            className="replyFeedback"
+                            role="group"
+                            aria-label="Rate this session"
+                          >
+                            {[
+                              ["Useful", "thumbUp"],
+                              ["Needs work", "thumbDown"],
+                            ].map(([value, icon]) => (
+                              <button
+                                key={value}
+                                disabled={busy}
+                                aria-label={value}
+                                title={value}
+                                aria-pressed={state.feedback === value}
+                                onClick={() => act("feedback", { value })}
+                              >
+                                <Icon name={icon} />
+                              </button>
+                            ))}
+                          </div>
                         </>
                       )}
                     </article>
@@ -598,51 +900,7 @@ function App() {
               ))}
           </main>
         </IonContent>
-        <footer>
-          <div className="compose">
-            {error && (
-              <p role="alert">
-                {error} <button onClick={() => retry.current?.()}>Retry</button>
-              </p>
-            )}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (input.trim()) chat(input.trim());
-              }}
-            >
-              <button
-                type="button"
-                aria-label="Import roster"
-                disabled={busy}
-                onClick={() => chat("Import my roster")}
-              >
-                ＋
-              </button>
-              <input
-                aria-label="Ask a football question"
-                placeholder="Ask me anything about football"
-                maxLength={1200}
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-              />
-              <button
-                className="send"
-                disabled={busy || !input.trim()}
-                aria-label="Send question"
-              >
-                ↑
-              </button>
-            </form>
-            <small aria-live="polite">
-              {busy
-                ? "Working…"
-                : standalone
-                  ? edition + " · Offline preview"
-                  : "NFL statistics • Source dates on player cards"}
-            </small>
-          </div>
-        </footer>
+        {!home && <footer>{composer}</footer>}
       </IonPage>
     </IonApp>
   );

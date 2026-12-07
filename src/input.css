@@ -1,16 +1,19 @@
 @tailwind utilities;
+@font-face {
+  font-family: "DM Sans";
+  src: url("./fonts/dm-sans-latin.woff2?inline") format("woff2");
+  font-weight: 100 1000;
+  font-style: normal;
+  font-display: swap;
+}
 :root {
   --ion-background-color: #101510;
   --ion-text-color: #edf2e8;
   --lime: #c6ef77;
   --quiet: #adbaa9;
   color-scheme: dark;
-  font-family:
-    Inter,
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    sans-serif;
+  --ion-font-family: "DM Sans", system-ui, sans-serif;
+  font-family: var(--ion-font-family);
 }
 * {
   box-sizing: border-box;
@@ -95,22 +98,6 @@ button:disabled {
 main {
   padding: 26px 18px;
 }
-.hero {
-  display: flex;
-  align-items: center;
-  overflow: hidden;
-  position: relative;
-  background: linear-gradient(115deg, #202e20, #18231b);
-  border: 1px solid #3c4b39;
-  border-radius: 18px;
-  padding: clamp(23px, 4vw, 46px);
-  min-height: 235px;
-}
-.hero > div:first-child {
-  position: relative;
-  z-index: 1;
-  max-width: 440px;
-}
 .eyebrow,
 small {
   font-size: 12px;
@@ -133,59 +120,23 @@ small {
 }
 h1 {
   font-size: clamp(43px, 6vw, 68px);
-  letter-spacing: -0.065em;
+  letter-spacing: -0.015em;
   line-height: 0.97;
   margin: 20px 0 14px;
 }
-.hero p,
 p {
   line-height: 1.5;
 }
-.hero p {
-  color: #c2cdbe;
-  max-width: 350px;
-  margin-bottom: 0;
-}
-.field {
-  position: absolute;
-  right: -10px;
-  width: 39%;
-  transform: rotate(-13deg);
-  opacity: 0.9;
-}
-.starters,
 .comparison,
 .pair {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
 }
-.starters {
-  margin: 18px 0;
-}
-.starters button {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  text-align: left;
-  padding: 16px;
-  background: #1a221c;
-  border-color: #344235;
-}
-.starters strong,
 .comparison strong {
   display: block;
   margin-top: 4px;
   font-size: 16px;
-}
-.tileIcon {
-  color: var(--lime);
-  font-size: 23px;
-  width: 30px;
-}
-.starters b {
-  margin-left: auto;
-  color: #91a08a;
 }
 .compose {
   padding: 10px 0 max(10px, env(safe-area-inset-bottom));
@@ -319,30 +270,8 @@ ion-content {
   min-height: 0;
 }
 @media (max-width: 620px) {
-  .hero {
-    min-height: 205px;
-  }
-  .hero p {
-    max-width: 85%;
-  }
-  .field {
-    right: -18%;
-    top: 20%;
-    width: 58%;
-    opacity: 0.19;
-  }
-  .starters {
-    grid-template-columns: 1fr;
-    gap: 8px;
-  }
-  .starters button {
-    padding: 11px 14px;
-  }
   .bar {
     height: 53px;
-  }
-  .starters strong {
-    font-size: 15px;
   }
   main {
     padding: 15px 14px;
@@ -501,13 +430,6 @@ nav button[aria-current="page"] {
   color: #17241a;
   border-color: #95a790;
 }
-:root[data-theme="light"] .hero {
-  background: linear-gradient(120deg, #e9f6d8, #cedfbe);
-  border-color: #9cb88c;
-}
-:root[data-theme="light"] .hero p {
-  color: #344634;
-}
 :root[data-theme="light"] .user {
   background: #ddebd3;
 }
@@ -542,3 +464,1379 @@ button.brand,
   padding: 0;
   color: var(--ion-text-color);
 }
+
+/* The backdrop belongs to the page so it continues behind the controls and cards. */
+.ion-page {
+  --surface-ink: #f6f8f5;
+  --glass: linear-gradient(
+    116deg,
+    rgb(210 238 218 / 0.08),
+    rgb(111 169 130 / 0.14)
+  );
+  --glass-edge: rgb(200 231 206 / 0.2);
+  --glint: rgb(163 217 176 / 0.52);
+  --home-line: var(--glass-edge);
+  --home-panel: #19271e;
+  --home-wash: #234432;
+  background:
+    radial-gradient(ellipse at 98% 26%, #1b432e 0%, transparent 55%),
+    radial-gradient(ellipse at 28% 100%, #152b20, transparent 62%), #0d1510;
+}
+:root[data-theme="light"] .ion-page {
+  --surface-ink: #192620;
+  --glass: linear-gradient(
+    116deg,
+    rgb(255 255 255 / 0.69),
+    rgb(235 245 224 / 0.48)
+  );
+  --glass-edge: rgb(76 102 79 / 0.28);
+  --glint: rgb(93 132 94 / 0.57);
+  --home-panel: #f5f8f0;
+  --home-wash: #deebd7;
+  background:
+    radial-gradient(ellipse at 98% 26%, #d5e7d5, transparent 58%), #f4f7f0;
+}
+.ion-page ion-content {
+  --background: transparent;
+}
+.floatingControls,
+:root[data-theme="light"] .floatingControls {
+  background: transparent;
+  border: 0;
+  padding: max(16px, env(safe-area-inset-top))
+    max(18px, env(safe-area-inset-right)) 0 max(18px, env(safe-area-inset-left));
+}
+.controlRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(100%, 720px);
+  margin: auto;
+}
+.controlRow h1 {
+  color: var(--surface-ink);
+  font-size: clamp(23px, 3.2vw, 35px);
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  margin: 0;
+}
+.controlRow .roundControl,
+.controlRow .navToggle,
+:root[data-theme="light"] .controlRow :is(.roundControl, .navToggle) {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--glass-edge);
+  border-top-color: var(--glint);
+  border-radius: 50%;
+  background: var(--glass);
+  color: var(--surface-ink);
+}
+.companionHome {
+  max-width: 720px;
+  margin: clamp(10px, 2.4vh, 26px) auto 0;
+  padding-bottom: max(24px, env(safe-area-inset-bottom));
+}
+.companionHome .compose {
+  padding: 0;
+}
+.companionHome .compose form {
+  border-radius: 32px;
+  min-height: 54px;
+  padding: 5px;
+  background: var(--home-panel);
+  border-color: var(--home-line);
+}
+.companionHome .compose button {
+  border-radius: 50%;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+.companionHome .compose > small:empty {
+  display: none;
+}
+.homeShortcuts {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 12px 0 22px;
+}
+.homeShortcuts button {
+  border-radius: 24px;
+  background: var(--home-panel);
+  border-color: var(--home-line);
+  min-height: 44px;
+}
+.journeyGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 10px;
+}
+.journeyGrid .journeyTile {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  padding: clamp(14px, 2.2vw, 24px);
+  min-height: clamp(95px, 12vw, 125px);
+  border-radius: 22px;
+  background: linear-gradient(120deg, var(--home-panel), var(--home-wash));
+  border-color: var(--home-line);
+  color: var(--ion-text-color);
+}
+.journeyTile strong {
+  position: relative;
+  max-width: 13ch;
+  font-size: clamp(17px, 2.4vw, 25px);
+  letter-spacing: -0.015em;
+  line-height: 1.12;
+}
+.journeyGrid .journeyTile:first-child {
+  grid-row: span 2;
+  background: linear-gradient(145deg, var(--home-wash), var(--home-panel));
+}
+.journeyTile:first-child strong {
+  max-width: 10ch;
+  font-size: clamp(24px, 3.8vw, 38px);
+}
+.journeyTile .field {
+  position: absolute;
+  left: 3%;
+  top: 2%;
+  width: min(92%, 210px);
+  transform: rotate(-9deg);
+}
+.journeyTile .field svg {
+  width: 100%;
+}
+:root[data-theme="light"] .journeyTile .field svg g {
+  stroke: var(--lime);
+}
+.tileArrow {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 29px;
+  height: 29px;
+  border: 1px solid var(--home-line);
+  border-radius: 50%;
+  color: var(--lime);
+}
+.recentSearches {
+  margin-top: clamp(24px, 4vw, 36px);
+}
+.recentSearches h2 {
+  font-size: clamp(21px, 2.5vw, 26px);
+  letter-spacing: -0.015em;
+  margin: 0 0 12px;
+}
+.recentSearches ul {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.recentSearches button,
+.recentSearches p {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  border-radius: 24px;
+  background: var(--home-panel);
+  border: 1px solid var(--home-line);
+  padding: 10px 16px;
+  min-height: 50px;
+  text-align: left;
+}
+.recentSearches p {
+  color: var(--quiet);
+  margin: 0;
+}
+.historyQuestion {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.companionHome button:hover:enabled {
+  border-color: var(--lime);
+}
+.uiIcon {
+  width: 20px;
+  height: 20px;
+  display: block;
+  pointer-events: none;
+}
+.conversationIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: var(--lime);
+  background: color-mix(in srgb, var(--lime) 10%, transparent);
+}
+.recentSearches li button,
+.recentSearches p,
+:root[data-theme="light"] .recentSearches li button {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(112deg, var(--home-panel) 20%, var(--home-wash) 95%)
+      padding-box,
+    linear-gradient(
+        120deg,
+        var(--home-line) 12%,
+        color-mix(in srgb, var(--lime) 75%, var(--home-line)) 66%,
+        var(--home-line)
+      )
+      border-box;
+}
+.compose form {
+  position: relative;
+  flex-wrap: wrap;
+}
+.compose input:not([hidden]) {
+  flex: 1;
+  min-width: 100px;
+  width: auto;
+}
+.composerTools {
+  display: flex;
+  align-items: center;
+}
+.compose .composerTools button,
+.compose .send {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 42px;
+  padding: 0;
+}
+.compose .composerTools button,
+:root[data-theme="light"] .compose .composerTools button {
+  background: transparent;
+  color: var(--ion-text-color);
+  border: 0;
+}
+.composerTools [aria-pressed="true"] .uiIcon {
+  color: var(--lime);
+}
+.compose .composerMenu,
+.compose .toolStatus {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 6px 10px;
+  text-align: left;
+}
+.compose .composerMenu {
+  order: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.compose .toolStatus {
+  order: 3;
+}
+.compose .composerMenu button {
+  width: auto;
+  height: auto;
+  min-height: 40px;
+  padding: 7px 12px;
+  border-radius: 15px;
+}
+.playerExplorer {
+  --card: #1b261e;
+  --edge: #405341;
+  max-width: 720px;
+  margin: auto;
+}
+:root[data-theme="light"] .playerExplorer {
+  --card: #fff;
+  --edge: #adc0a6;
+}
+.catalogSearch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 16px;
+  border: 1px solid var(--edge);
+  border-radius: 30px;
+  background: var(--card);
+  color: var(--quiet);
+}
+.catalogSearch input,
+:root[data-theme="light"] .catalogSearch input {
+  background: transparent;
+  border: 0;
+  color: var(--ion-text-color);
+}
+.catalogRows {
+  border-radius: 18px;
+  border: 1px solid var(--edge);
+  overflow: hidden;
+}
+.catalogRows:empty {
+  display: none;
+}
+.catalogRows button,
+:root[data-theme="light"] .catalogRows button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 40px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  border: 0;
+  border-radius: 0;
+  background: var(--card);
+  padding: 11px 15px;
+}
+.catalogRows button + button {
+  border-top: 1px solid var(--edge);
+}
+.catalogRows button:focus-visible {
+  outline-offset: -3px;
+}
+.playerBack {
+  margin: 0 0 10px;
+}
+.identityHero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 34%;
+  align-items: center;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 22px;
+  padding: clamp(18px, 4vw, 34px);
+  background:
+    repeating-linear-gradient(116deg, transparent 0 42px, #c6ef770b 43px 44px),
+    linear-gradient(110deg, #192d21, #315f3d);
+  color: #f1f6e9;
+}
+.identityHero small {
+  color: #d7e7cc;
+}
+.identityHero h1 {
+  font-size: clamp(32px, 7vw, 64px);
+  letter-spacing: -0.015em;
+  line-height: 1;
+  overflow-wrap: anywhere;
+  margin: 10px 0;
+}
+.identityHero span {
+  font-size: 15px;
+  color: #d5f0a3;
+}
+.profileJersey {
+  width: 100%;
+  transform: rotate(7deg);
+  filter: drop-shadow(0 8px 6px #10181055);
+}
+.profileTabs {
+  display: flex;
+  margin: 10px 0 16px;
+  border-bottom: 1px solid var(--edge);
+}
+.profileTabs button,
+:root[data-theme="light"] .profileTabs button {
+  flex: 1;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 3px solid transparent;
+  color: var(--quiet);
+  font-weight: 700;
+  min-height: 46px;
+}
+.playerExplorer .profileTabs [aria-pressed="true"],
+:root[data-theme="light"] .playerExplorer .profileTabs [aria-pressed="true"] {
+  color: var(--lime);
+  border-bottom-color: var(--lime);
+}
+.profileCard,
+.trendCard {
+  background: var(--card);
+  border: 1px solid var(--edge);
+  border-radius: 18px;
+  padding: 16px 18px;
+  margin: 12px 0;
+}
+.playerExplorer :is(h2, h3) {
+  margin: 0 0 6px;
+  font-size: 20px;
+  letter-spacing: -0.015em;
+}
+.profileMetrics {
+  grid-template-columns: 1.3fr 1fr;
+  margin-top: 14px;
+}
+.profileMetrics > div {
+  border: none;
+  border-left: 2px solid var(--edge);
+  border-radius: 0;
+  padding: 0 12px;
+}
+.profileMetrics > div:first-child {
+  border-color: var(--lime);
+}
+.profileMetrics strong {
+  font-size: clamp(28px, 5vw, 42px);
+  line-height: 1.1;
+}
+.trendPlot {
+  display: flex;
+  gap: 12px;
+  margin-top: 16px;
+}
+.trendPlot > div {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  text-align: center;
+  gap: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.trendLane {
+  position: relative;
+  height: 60px;
+}
+.trendLane b,
+.trendLane i {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(32px, 72%);
+  background: var(--lime);
+  border-radius: 4px;
+}
+.trendLane i {
+  height: 1px;
+  background: var(--edge);
+  width: 85%;
+}
+.statLine {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--edge);
+  font-variant-numeric: tabular-nums;
+}
+.statLine span:last-child,
+.profileCard summary strong {
+  margin-left: auto;
+}
+.profileCard summary strong {
+  float: right;
+}
+.gameStats {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  row-gap: 8px;
+}
+.gameStats dd {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.provenance {
+  font-size: 12px;
+  color: var(--quiet);
+}
+.profileActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.profileActions button {
+  margin: 0;
+}
+
+.headerActions,
+.weekArrows,
+.cardActions,
+.sectionHeading,
+.rosterSummary,
+.reviewIdentity {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.headerActions {
+  margin-left: auto;
+}
+.navDisclosure {
+  position: relative;
+}
+.navToggle {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+.navDisclosure nav[hidden] {
+  display: none;
+}
+.navDisclosure nav {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  display: grid;
+  width: 174px;
+  padding: 6px;
+  border-radius: 15px;
+  background: var(--ion-background-color);
+  border: 1px solid var(--quiet);
+  box-shadow: 0 10px 24px #0003;
+}
+.navDisclosure nav button {
+  text-align: left;
+  min-height: 44px;
+}
+.rosterView,
+.importCard,
+.decisionCard,
+.slotFields {
+  --roster-panel: #1c271f;
+  --roster-edge: #425441;
+  --roster-tint: #243b2c;
+}
+:root[data-theme="light"]
+  :is(.rosterView, .importCard, .decisionCard, .slotFields) {
+  --roster-panel: #fff;
+  --roster-edge: #afc2a9;
+  --roster-tint: #e4efd9;
+}
+.rosterView {
+  max-width: 720px;
+  margin: 0 auto 24px;
+}
+.rosterSummary,
+.rosterGroup,
+.decisionCard,
+.importCard {
+  border: 1px solid var(--roster-edge);
+  border-radius: 18px;
+  overflow: hidden;
+  background: var(--roster-panel);
+}
+.rosterSummary {
+  justify-content: space-between;
+  padding: 20px;
+  background: linear-gradient(115deg, var(--roster-tint), var(--roster-panel));
+}
+.rosterSummary h2 {
+  margin: 7px 0;
+  font-size: clamp(28px, 5vw, 40px);
+  letter-spacing: -0.015em;
+}
+.rosterSummary span,
+.rosterSource {
+  color: var(--quiet);
+  font-size: 13px;
+}
+.rosterView h2,
+.importCard h3,
+.decisionCard h3 {
+  letter-spacing: -0.015em;
+}
+.sectionHeading {
+  justify-content: space-between;
+}
+.weekSelector {
+  margin: 18px 0 8px;
+}
+.sectionHeading h2,
+.rosterGroup h2,
+.decisionCard h3 {
+  margin: 0;
+  font-size: 20px;
+}
+.weekArrows button {
+  border-radius: 50%;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  font-size: 23px;
+}
+.weekStrip {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 7px 3px;
+  scroll-padding-inline: 4px;
+}
+.weekStrip button {
+  border-radius: 28px;
+  flex: none;
+  min-height: 44px;
+}
+.weekStrip button[aria-pressed="true"],
+:root[data-theme="light"] .weekStrip button[aria-pressed="true"] {
+  color: #203218;
+  background: #c6ef77;
+  border-color: #c6ef77;
+  font-weight: 750;
+}
+.rosterSource {
+  margin: 8px 0 18px;
+}
+.rosterGroup {
+  margin: 14px 0;
+}
+.rosterGroup h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 13px 16px;
+  background: var(--roster-tint);
+}
+.rosterGroup h2 small {
+  font-variant-numeric: tabular-nums;
+}
+.rosterGroup ul,
+.reviewRows {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.rosterGroup li + li,
+.reviewRows li + li {
+  border-top: 1px solid var(--roster-edge);
+}
+.rosterGroup li button,
+:root[data-theme="light"] .rosterGroup li button {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  text-align: left;
+  gap: 12px;
+  background: var(--roster-panel);
+  border: 0;
+  border-radius: 0;
+  padding: 14px 16px;
+}
+.rosterGroup li button:focus-visible {
+  outline-offset: -3px;
+}
+.rosterName small,
+.reviewIdentity small {
+  display: block;
+  margin-top: 4px;
+  line-height: 1.45;
+}
+.rowAction {
+  font-size: 13px;
+  color: var(--lime);
+}
+.rosterView details,
+.importCard,
+.decisionCard {
+  padding: 16px;
+}
+.importFields,
+.spacedFields {
+  border: 0;
+  min-width: 0;
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+}
+.spacedFields {
+  margin-top: 16px;
+}
+.importFields p,
+.importFields .chips,
+.spacedFields p,
+.importFields .primary,
+.spacedFields .primary {
+  margin: 0;
+}
+.importCard h3 {
+  font-size: 21px;
+  margin: 0 0 16px;
+}
+.importFields .cardActions,
+.spacedFields > button {
+  justify-self: start;
+}
+.cardActions {
+  flex-wrap: wrap;
+}
+.importFields label:not(.upload),
+.spacedFields label,
+.panel label:not(.upload) {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  margin: 0;
+}
+.importFields select,
+.importFields textarea,
+.panel select,
+.panel textarea {
+  margin: 0;
+}
+.spacedFields label:has(input[type="checkbox"]),
+.panel label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  line-height: 1.5;
+}
+.spacedFields input[type="checkbox"],
+.panel input[type="checkbox"] {
+  flex: none;
+  width: 18px !important;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--lime);
+}
+.spacedFields :is(input:not([type="checkbox"]), select, textarea),
+.importFields :is(input:not([type="file"]), select) {
+  width: 100%;
+  min-height: 44px;
+}
+.slotFields > div:has(.pair) {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--roster-edge);
+}
+.panel:has(> h2) > :is(label, button, .pair, details, small),
+.panel details > form {
+  margin-block: 12px;
+}
+.reviewRows {
+  border: 1px solid var(--roster-edge);
+  border-radius: 12px;
+}
+.reviewRows li {
+  padding: 12px;
+}
+.reviewIdentity .position {
+  min-width: 36px;
+}
+.reviewIdentity > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rowEditor {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+.decisionCard {
+  margin: 12px 0;
+}
+.decisionCard h3 {
+  margin-bottom: 8px;
+}
+.decisionCard .reply {
+  margin: 8px 0 0;
+}
+.estimatePair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+.estimatePair > div {
+  display: grid;
+  gap: 5px;
+  padding: 12px;
+  border: 1px solid var(--roster-edge);
+  border-radius: 12px;
+  background: var(--roster-tint);
+}
+.estimatePair span {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Shared translucent surfaces with an upper-edge highlight. */
+.ion-page
+  .companionHome
+  :is(
+    .journeyTile,
+    .recentSearches li button,
+    .recentSearches p,
+    .homeShortcuts button,
+    .compose form
+  ),
+.ion-page
+  :is(
+    .profileCard,
+    .trendCard,
+    .rosterSummary,
+    .rosterGroup,
+    .decisionCard,
+    .importCard,
+    .comparison
+  ),
+.ion-page .rosterView > details,
+.ion-page .catalogRows button,
+.ion-page footer .compose form {
+  background: var(--glass);
+  border-color: var(--glass-edge);
+  border-top-color: var(--glint);
+  color: var(--surface-ink);
+}
+.ion-page .rosterGroup li button {
+  background: transparent;
+  color: var(--surface-ink);
+}
+.ion-page .rosterGroup h2 {
+  background: rgb(127 164 132 / 0.12);
+}
+.ion-page footer {
+  background: transparent;
+  border: 0;
+}
+.ion-page .companionHome {
+  display: grid;
+  gap: clamp(18px, 3.1vh, 30px);
+}
+.companionHome .homeShortcuts,
+.companionHome .recentSearches {
+  margin: 0;
+}
+.companionHome .homeShortcuts {
+  gap: 8px;
+}
+.companionHome .journeyGrid {
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.companionHome .journeyTile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: 1fr auto;
+  align-items: end;
+  align-content: stretch;
+  gap: 10px 6px;
+  min-height: clamp(108px, 14vh, 148px);
+  border-radius: 24px;
+  padding: clamp(14px, 2.4vw, 24px);
+}
+.journeyTile .journeySymbol {
+  grid-column: 1/-1;
+  align-self: start;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  background: rgb(170 211 176 / 0.12);
+  border-radius: 50%;
+}
+.journeyTile .journeySymbol svg {
+  width: 17px;
+}
+.companionHome .journeyTile strong {
+  grid-column: 1;
+  grid-row: 2;
+  font-size: clamp(16px, 2.5vw, 25px);
+  font-weight: 620;
+  line-height: 1.16;
+}
+.companionHome .journeyTile:first-child {
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr auto auto;
+}
+.companionHome .journeyTile:first-child strong {
+  font-size: clamp(23px, 3.6vw, 38px);
+  grid-row: 2;
+}
+.journeyTile:first-child .tileArrow {
+  grid-row: 3;
+  justify-self: start;
+}
+.ion-page .tileArrow,
+.ion-page .conversationIcon {
+  color: var(--surface-ink);
+  background: rgb(157 193 164 / 0.1);
+  border-color: var(--glass-edge);
+}
+.tileArrow .uiIcon {
+  width: 17px;
+}
+.companionHome .recentSearches ul {
+  gap: 10px;
+}
+.companionHome .recentSearches li button {
+  min-height: 54px;
+}
+.ion-page .companionHome .recentSearches button:hover {
+  border-color: var(--glint);
+}
+@media (max-width: 385px) {
+  .companionHome .journeyGrid {
+    gap: 8px;
+  }
+  .companionHome .journeyTile:not(:first-child) strong {
+    grid-column: 1/-1;
+  }
+  .companionHome .journeyTile:not(:first-child) .tileArrow {
+    grid-row: 1;
+    grid-column: 2;
+    align-self: start;
+  }
+}
+
+/* The pill is the text field's focus boundary. Individual tool buttons retain keyboard focus rings. */
+.ion-page .compose form {
+  column-gap: 2px;
+}
+.ion-page .compose input:not([hidden]) {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 9px 6px 9px 12px;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.ion-page .compose input:focus-visible {
+  outline: none;
+}
+.ion-page .compose form:has(input:focus-visible) {
+  box-shadow: 0 0 0 2px var(--glint);
+}
+.ion-page .compose .composerTools button {
+  width: 32px;
+  height: 44px;
+  padding: 0;
+}
+.ion-page .compose .send {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+}
+.ion-page .compose .send[hidden] {
+  display: none;
+}
+.compose input::placeholder {
+  color: var(--quiet);
+  opacity: 1;
+}
+.appearanceCard,
+.panel.sessionCard {
+  max-width: 650px;
+  margin: 0 auto 16px;
+  padding: clamp(16px, 3vw, 26px);
+  border: 1px solid var(--glass-edge);
+  border-radius: 20px;
+  background: var(--glass);
+}
+.appearanceCard h2,
+.sessionCard h2 {
+  font-size: 22px;
+  letter-spacing: -0.015em;
+  margin: 0 0 14px;
+  line-height: 1.25;
+}
+.appearanceCard ion-segment {
+  --background: rgb(0 0 0 / 0.22);
+  border-radius: 13px;
+  padding: 4px;
+}
+.appearanceCard ion-segment-button {
+  min-width: 0;
+  min-height: 42px;
+  --border-radius: 10px;
+  --indicator-color: #354c3e;
+  --color: var(--quiet);
+  --color-checked: #fff;
+  --indicator-box-shadow: 0 1px 4px #0003;
+  font: 600 15px var(--ion-font-family);
+  letter-spacing: 0;
+}
+.appearanceCard ion-segment-button span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.appearanceCard .uiIcon,
+.dataActions .uiIcon {
+  width: 17px;
+  height: 17px;
+}
+:root[data-theme="light"] .appearanceCard ion-segment {
+  --background: #dfe8dc;
+}
+:root[data-theme="light"] .appearanceCard ion-segment-button {
+  --indicator-color: white;
+  --color-checked: #1c3224;
+}
+.panel.sessionCard > small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.panel.sessionCard .recoveryField {
+  margin: 22px 0 8px;
+  gap: 8px;
+}
+.panel.sessionCard .recoveryField input {
+  min-height: 44px;
+  border-radius: 12px;
+  background: var(--ion-background-color);
+}
+.sessionCard .saveProfile,
+:root[data-theme="light"] .sessionCard .saveProfile {
+  background: #c6ef77;
+  color: #203218;
+  border: 0;
+  font-weight: 650;
+}
+.panel.sessionCard > button {
+  min-height: 42px;
+  margin: 0;
+}
+.sessionCard button:disabled {
+  opacity: 0.55;
+}
+.dataActions {
+  display: flex;
+  align-items: center;
+  gap: 8px 18px;
+  flex-wrap: wrap;
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--glass-edge);
+}
+.dataActions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+}
+.sessionCard .exportAction {
+  background: transparent;
+  border-color: var(--glass-edge);
+}
+.sessionCard .deleteAction,
+:root[data-theme="light"] .sessionCard .deleteAction {
+  background: transparent;
+  color: #ffb3a8;
+  border-color: transparent;
+}
+:root[data-theme="light"] .sessionCard .deleteAction {
+  color: #a32c26;
+}
+.sessionCard .deleteAction:hover {
+  text-decoration: underline;
+}
+
+/* A single masked stroke lets the edge fade without changing the button fill. */
+.fadeEdge {
+  position: relative;
+}
+.ion-page .fadeEdge,
+:root[data-theme="light"] .ion-page .fadeEdge {
+  border-color: transparent;
+}
+.fadeEdge::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    135deg,
+    var(--glint),
+    var(--glass-edge) 35%,
+    transparent 68%,
+    var(--glass-edge)
+  );
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+.ion-page
+  :is(.thread, .rosterView, .playerExplorer)
+  :is(button, summary, input, select, textarea):focus-visible {
+  outline: 2px solid var(--quiet);
+  outline-offset: 2px;
+}
+.ion-page :is(.catalogRows, .rosterGroup) button:focus-visible {
+  outline-offset: -3px;
+}
+.catalogSearch:has(input:focus-visible) {
+  box-shadow: 0 0 0 2px var(--glint);
+}
+.ion-page .catalogSearch input:focus-visible {
+  outline: none;
+}
+.thread article {
+  margin-bottom: 36px;
+}
+.thread article:focus {
+  outline: none;
+}
+.thread .eyebrow {
+  margin-bottom: 12px;
+}
+.thread .decisionCard {
+  padding: clamp(16px, 3vw, 24px);
+  margin: 12px 0 4px;
+}
+.thread .decisionCard .reply {
+  margin-top: 12px;
+  line-height: 1.65;
+}
+.thread .evidenceDisclosure,
+:root[data-theme="light"] .thread .evidenceDisclosure {
+  background: transparent;
+  border: 0;
+  margin: 0;
+  padding: 0 4px;
+  color: var(--quiet);
+}
+.evidenceDisclosure summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  min-height: 44px;
+  font-size: 14px;
+  border-radius: 6px;
+  list-style: none;
+}
+.evidenceDisclosure summary::-webkit-details-marker {
+  display: none;
+}
+.evidenceDisclosure summary::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
+  margin: -3px 4px 0;
+}
+.evidenceDisclosure[open] summary::after {
+  transform: rotate(225deg);
+  margin-top: 4px;
+}
+.evidenceDisclosure .uiIcon,
+.followups .uiIcon {
+  width: 16px;
+  height: 16px;
+}
+.evidenceDisclosure[open] {
+  padding-bottom: 12px;
+}
+.evidenceDisclosure p {
+  margin: 4px 0 8px;
+}
+.evidenceDisclosure > div {
+  padding-block: 4px;
+}
+.thread .compareTrigger,
+:root[data-theme="light"] .thread .compareTrigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  border-radius: 13px;
+  padding: 10px 14px;
+  font-weight: 650;
+  background: color-mix(in srgb, var(--lime) 13%, transparent);
+  color: var(--surface-ink);
+}
+.compareTrigger .uiIcon:last-child {
+  width: 16px;
+  height: 16px;
+}
+.followups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 18px 0 4px;
+}
+.thread .followups button,
+:root[data-theme="light"] .thread .followups button {
+  border-radius: 22px;
+  min-height: 40px;
+  padding: 8px 14px;
+  background: var(--glass);
+  color: var(--surface-ink);
+}
+.replyFeedback {
+  display: flex;
+  gap: 2px;
+  margin-top: 6px;
+}
+.thread .replyFeedback button,
+:root[data-theme="light"] .thread .replyFeedback button,
+.dialogClose {
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: var(--quiet);
+  border: 0;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+}
+.thread .replyFeedback button[aria-pressed="true"],
+:root[data-theme="light"] .thread .replyFeedback button[aria-pressed="true"] {
+  background: var(--glass);
+  color: var(--surface-ink);
+  box-shadow: inset 0 0 0 1px var(--glint);
+}
+.replyFeedback .uiIcon {
+  width: 17px;
+  height: 17px;
+}
+.replyFeedback [aria-pressed="true"] path {
+  fill: currentColor;
+}
+.lineupDialog {
+  box-sizing: border-box;
+  width: min(520px, calc(100% - 24px));
+  max-height: calc(100dvh - 40px);
+  margin: auto;
+  padding: clamp(18px, 4vw, 28px);
+  border-radius: 22px;
+  border: 1px solid var(--glass-edge);
+  background: var(--ion-background-color);
+  color: var(--ion-text-color);
+  box-shadow: 0 18px 70px #0005;
+  overscroll-behavior: contain;
+}
+.lineupDialog::backdrop {
+  background: #07110dd4;
+}
+.dialogHeading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dialogHeading h2 {
+  font-size: 22px;
+  line-height: 1.2;
+  margin: 0;
+}
+.lineupDialog .slotFields {
+  gap: 18px;
+}
+.lineupDialog .slotFields > div:has(.pair) {
+  background: var(--glass);
+}
+.playerExplorer .profileActions {
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0 8px;
+}
+.profileActions button,
+.rosterSummary button,
+.cardActions button {
+  min-height: 44px;
+}
+.playerExplorer .profileCard,
+.playerExplorer .trendCard {
+  margin-block: 16px;
+  padding: clamp(16px, 3vw, 24px);
+}
+.profileCard summary {
+  min-height: 40px;
+  align-content: center;
+}
+.rosterGroup .rosterName small,
+.reviewIdentity small {
+  margin-top: 6px;
+}
+.rosterView .rosterGroup {
+  margin-block: 18px;
+}
+@media (forced-colors: active) {
+  .ion-page .fadeEdge {
+    border: 1px solid ButtonText;
+  }
+  .replyFeedback [aria-pressed="true"] {
+    outline: 2px solid Highlight;
+  }
+}
+.assessmentCard .assessmentLabel {
+  color: var(--quiet);
+  font-size: .85rem;
+  font-weight: 600;
+  margin: 0 0 .5rem;
+}
+.assessmentCard .assessmentActions, .assessmentCard details ul {
+  list-style: disc outside;
+  padding-inline-start: 1.25rem;
+  margin: 1rem 0;
+}
+.assessmentCard li + li { margin-top: .4rem; }
+.thread .assessmentCard .evidenceDisclosure {
+  border-top: 1px solid color-mix(in srgb, var(--quiet) 30%, transparent);
+  padding: .25rem 0 0;
+}
+.pickReason { margin: .65rem 0 1rem; line-height: 1.55; }
+.weeklyPage { display: grid; gap: 1rem; padding-block: 1rem 2rem; }
+.weeklyPage h1,.weeklyPage h2,.weeklyPage p { margin: 0; }
+.weekChoice { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+.weekChoice select { max-width: 100%; }
+.weeklyDetail,.weeklyAdvice,.rosterNotice { border: 1px solid color-mix(in srgb,var(--quiet) 32%,transparent); border-radius: 18px; padding: 1rem; }
+.weeklyDetail summary { cursor: pointer; font-weight: 650; }
+.weeklyDetail small,.weeklyPage > small,.rosterNotice small { color: var(--quiet); }
+.weeklyDetail small { margin-inline-start:.5rem; font-weight: 450; }
+.weeklyDetail[open] summary { margin-bottom:.8rem; }
+.boardRow { display:flex; align-items:baseline; justify-content:space-between; gap:.4rem 1rem; flex-wrap:wrap; padding-block:.7rem; border-top:1px solid color-mix(in srgb,var(--quiet) 22%,transparent); }
+.boardRow span {font-size:.9rem;}
+.rosterNotice {position:relative; padding-right:3.2rem; background:linear-gradient(115deg,color-mix(in srgb,var(--lime) 12%,transparent),transparent);}
+.rosterNotice small,.rosterNotice strong {display:block;}
+.rosterNotice strong {font-size:1.1rem;margin:.4rem 0;}
+.rosterNotice p {margin:0 0 .6rem;}
+.noticeClose {position:absolute;top:.5rem;right:.5rem;}
+.rosterNotice button,.weeklyAdvice button {display:inline-flex;align-items:center;gap:.5rem;}
+.rosterNotice .uiIcon,.weeklyAdvice .uiIcon {width:18px;height:18px;}
+.alertPopover { position:fixed; inset: max(68px,env(safe-area-inset-top)) max(16px,calc((100vw - 840px)/2)) auto auto; width:min(360px,calc(100vw - 32px)); margin:0; color:var(--ion-text-color); background-color:var(--ion-background-color); box-shadow:0 12px 32px #0003; }
+
+.decisionCard.homeWeek {
+  display: grid;
+  gap: .65rem;
+  margin: 0;
+  padding: clamp(16px, 4vw, 24px);
+}
+.homeWeek h2, .homeWeek p { margin: 0; }
+.homeWeek .assessmentLabel, .homeWeekGame { color: var(--quiet); }
+.homeWeekAction {
+  display: flex;
+  align-items: flex-start;
+  gap: .65rem;
+  padding-top: .65rem;
+  border-top: 1px solid color-mix(in srgb, var(--quiet) 30%, transparent);
+}
+.homeWeek button {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  justify-self: start;
+  min-height: 44px;
+}
+.homeWeek .uiIcon { flex: none; width: 18px; height: 18px; }

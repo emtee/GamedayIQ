@@ -14,6 +14,7 @@ test("rendered guest, practice, import, feedback and save controls", async () =>
     format: "iife",
     write: false,
     outdir: "out",
+    loader: { ".woff2": "dataurl" },
     logLevel: "silent",
     define: { "process.env.NODE_ENV": '"production"' },
   });
@@ -81,7 +82,7 @@ test("rendered guest, practice, import, feedback and save controls", async () =>
   async function click(text) {
     for (let i = 0; i < 30; i++) {
       const button = [...w.document.querySelectorAll("button")].findLast(
-        (b) => b.textContent.includes(text) && !b.disabled,
+        (b) => (b.textContent.includes(text) || b.getAttribute("aria-label") === text) && !b.disabled,
       );
       if (button) {
         button.click();
@@ -94,6 +95,7 @@ test("rendered guest, practice, import, feedback and save controls", async () =>
   }
   try {
     w.eval(bundle.outputFiles.find((x) => x.path.endsWith(".js")).text);
+    await click("Main navigation");
     await click("Players");
     const input = w.document.querySelector('input[placeholder*="Justin"]');
     const setter = Object.getOwnPropertyDescriptor(
@@ -126,6 +128,8 @@ test("rendered guest, practice, import, feedback and save controls", async () =>
     await click("Try a practice lineup");
     await click("Start Alex Lane");
     assert.match(w.document.body.textContent, /Lane fits the goal/);
+    w.document.querySelector('[aria-label="Roster file options"]').click();
+    await tick();
     w.document.querySelector('[aria-label="Import roster"]').click();
     await tick();
     await click("Use practice roster");
@@ -134,11 +138,7 @@ test("rendered guest, practice, import, feedback and save controls", async () =>
     assert.match(w.document.body.textContent, /3 players across 2 positions/);
     await click("Useful");
     await click("My session");
-    const appearance = [...w.document.querySelectorAll("select")].find((s) =>
-      s.parentElement.textContent.includes("Appearance"),
-    );
-    appearance.value = "light";
-    appearance.dispatchEvent(new w.Event("change", { bubbles: true }));
+    w.document.querySelector("ion-segment").dispatchEvent(new w.CustomEvent("ionChange", { detail: {value:"light"}, bubbles:true }));
     await tick();
     assert.equal(w.document.documentElement.dataset.theme, "light");
     assert.equal(w.localStorage.getItem("gdiq-appearance"), "light");

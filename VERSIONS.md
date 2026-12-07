@@ -47,3 +47,33 @@ Verified Git object and ref writes, a loopback HTTP listener and installed Chrom
 Passed `npm ci`, `npm run migrate` and `npm run verify` with schema 2, 866 bundled players, the production build, 14 Node tests and four HTTP integration tests including OCR. `npm run test:browser` passed in Chrome at 390 × 844 with touch emulation and 1440 × 900 on a disposable SQLite database. Both viewports covered guest identity after reload, beginner practice, roster review and audit, estimates and lineup eligibility, player search and dated statistics, light and dark persistence, first save preserving the guest ID, roster recovery, deletion and rejection of the old recovery key. Fixed browser test selectors and added a check for the visible statistics source and date.
 
 Live Google sign-in, physical iOS and Android acceptance, licensed injury and lineup-lock data, and hosted beta validation remain open. `npm audit --omit=dev` found zero advisories on the locked runtime dependencies. The development dependency advisories remain open. See the [beta requirements](README.md#before-inviting-beta-users).
+
+### 2026-12-04 · Companion home
+
+Moved the question field to the welcome screen above the football journeys and added Recent Searches from the current session. Selecting a row returns to its original exchange. Fresh browsers open in dark mode and saved appearance preferences still apply.
+
+Verified the production build, 14 Node tests, four HTTP tests and Chrome at 390 × 844 and 1440 × 900. Browser coverage includes the fresh dark default on a light device setting and reopening an earlier exchange without adding a message.
+
+### 2026-12-04 · Player search, profiles and composer controls
+
+Updated player search and added Overview, Stats and Schedule to player profiles. The profile header uses an original jersey illustration. Added gradient recent-question rows, dictation, roster image and text-file selection, and a paper-plane send control. Verified with the production build, 14 Node tests, four HTTP tests, mobile and desktop Chrome journeys, screenshot OCR, a TSV file and simulated speech input. Physical microphone dictation remains unverified.
+
+### 2026-12-04 · Roster and in-chat review
+
+Moved navigation to a top-right menu and added weekly roster groups, scrollable week buttons, spaced forms, and in-chat assessment and comparison cards. Exact name and position matches can be reviewed and corrected before saving, using the same lookup as confirmation. Kept historical comparison replies readable. Verified with Chrome at mobile and desktop sizes, the McCaffrey position-correction journey, and dark and light roster views.
+
+### 2026-12-05 · Floating controls and home layout
+
+Replaced the in-app brand banner with floating session and navigation buttons. The home screen uses translucent gradient cards, right-facing arrows and the two most recent distinct questions. Checked the production build, 14 Node tests, five HTTP tests, mobile and desktop Chrome journeys, and light and dark home previews.
+
+### 2026-12-05 · Composer and session settings
+
+Bundled DM Sans, relaxed heading spacing and moved the composer focus indicator to the rounded outer control. Compact attachment and dictation buttons leave room for typing, and the send button appears with a draft. Session settings use an Ionic appearance segment and distinct save, export and destructive actions. Verified the production build, 14 Node tests, five HTTP tests and Chrome journeys on mobile and desktop.
+
+### 2026-12-05 · Chat actions and lineup comparison dialog
+
+Separated evidence, suggested questions, and session ratings below assistant replies. The lineup comparison opens in a keyboard-accessible modal and returns the result to the conversation. Added fading borders to secondary controls and adjusted spacing and focus on roster and player screens. Verified both themes, Escape and focus restoration, rating changes, and comparison submission on mobile and desktop Chrome.
+
+### 2026-12-08 · Home matchup preview
+
+Home highlights the earliest upcoming kickoff for an eligible matched roster player and offers one next action. The full schedule opens at the same week with fantasy rankings available below. The local preview at `/?home=practice` uses a sample roster and a fixed Week 14 review date.
