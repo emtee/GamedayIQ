@@ -6,6 +6,7 @@ import "./generated.css";
 import { Appearance, Players, Team, SleeperImport } from "./League.jsx";
 import { Reminder } from "./Reminder.jsx";
 import { GoogleLogin } from "./SignIn.jsx";
+import { AccountMenu } from "./AccountMenu.jsx";
 import { MainNavigation } from "./MainNavigation.jsx";
 import { Icon } from "./Icon.jsx";
 import { ComposerTools } from "./ComposerTools.jsx";
@@ -17,15 +18,29 @@ import { empty, transition } from "./session.js";
 import { starters, practice, parseRoster, rosterTakeaway, edition } from "./coach.js";
 setupIonicReact({ mode: "md", animated: false });
 const standalone = location.protocol === "file:";
-async function call(action, data = {}) {
+function invalidateRetry(failure) {
+  return failure?.retry
+    ? { action: failure.action, message: failure.message, afterSignIn: true }
+    : failure;
+}
+async function call(action, data = {}, expectedProfileId) {
   const image = action === "ocr";
+  const headers = { "Content-Type": image ? data.type : "application/json" };
+  if (expectedProfileId !== undefined)
+    headers["X-Expected-Profile-Id"] = expectedProfileId;
   const res = await fetch("/api/" + action, {
     method: "POST",
-    headers: { "Content-Type": image ? data.type : "application/json" },
-    body: image ? data : JSON.stringify(data),
+    headers,
+    body: image
+      ? data
+      : JSON.stringify(expectedProfileId === undefined ? data : { ...data, expectedProfileId }),
   });
   const result = await res.json();
-  if (!res.ok) throw Error(result.error || "Request failed. Retry when ready.");
+  if (!res.ok) {
+    const error = Error(result.error || "Request failed. Retry when ready.");
+    error.code = result.code;
+    throw error;
+  }
   return result;
 }
 function Playbook() {
@@ -410,7 +425,8 @@ function App() {
     [saved, setSaved] = useState(false),
     [busy, setBusy] = useState(!standalone),
     [input, setInput] = useState(""),
-    [error, setError] = useState(""),
+    [requestFailure, setRequestFailure] = useState(null),
+    [loginError, setLoginError] = useState(""),
     [settings, showSettings] = useState(false),
     [code, setCode] = useState(""),
     [key, setKey] = useState(""),
@@ -434,15 +450,28 @@ function App() {
   );
   const scroll = useRef(null),
     pending = useRef(false),
-    retry = useRef(null),
+    queuedLogin = useRef(null),
+    signInVersion = useRef(0),
     last = state.messages.at(-1);
   const home = !settings && screen === "Companion" && (welcome || !last);
   const requestedExchange = useRef(null);
-  async function act(action, data = {}) {
-    if (pending.current) return;
+  const signInAttempt = signInVersion.current;
+  function signIn(credential) {
+    if (signInAttempt === signInVersion.current)
+      return act("login", { credential });
+  }
+  async function act(action, data = {}, expectedProfileId) {
+    const originatingProfileId = expectedProfileId ?? account.profileId;
+    if (pending.current) {
+      if (action === "login") queuedLogin.current = data;
+      return;
+    }
     pending.current = true;
     setBusy(true);
-    setError("");
+    if (action === "login") setLoginError("");
+    else if (!["logout", "delete", "resume"].includes(action)) setRequestFailure(null);
+    let retryAction = action;
+    let retryVersion = signInVersion.current;
     try {
       const result = standalone
         ? {
@@ -451,7 +480,17 @@ function App() {
                 ? empty()
                 : transition(structuredClone(state), action, data),
           }
-        : await call(action, data);
+        : await call(action, data, expectedProfileId);
+      if (action === "login") {
+        signInVersion.current += 1;
+        setRequestFailure(invalidateRetry);
+      }
+      if (action === "logout" || action === "delete" || action === "resume") {
+        signInVersion.current += 1;
+        setLoginError(queuedLogin.current ? "The session changed before Google sign-in could finish. You can start Google sign-in again from the sign-in panel." : "");
+        queuedLogin.current = null;
+        setRequestFailure(null);
+      }
       if (action === "compare")
         requestedExchange.current = result.state.messages.length - 1;
       setState(result.state);
@@ -466,7 +505,12 @@ function App() {
         setKey("");
         setCode("");
         setDeleting(false);
-        if (!standalone) setAccount(await call("state"));
+        if (!standalone) {
+          retryAction = "state";
+          retryVersion = signInVersion.current;
+          const session = await call("state");
+          setAccount(session);
+        }
       }
       if (action === "resume" || action === "login") {
         setMatchupWeek(13);
@@ -476,17 +520,51 @@ function App() {
         setKey("");
         showSettings(false);
       }
-      retry.current = null;
     } catch (ex) {
-      setError(ex.message);
-      retry.current = () => act(action, data);
+      if (action === "login") {
+        setLoginError(ex.message + " Start Google sign-in again to retry.");
+      } else if (ex.code === "PROFILE_MISMATCH") {
+        setRequestFailure({ action: retryAction, message: ex.message });
+      } else if (!standalone && retryAction !== "state" && !originatingProfileId) {
+        setRequestFailure({
+          action: retryAction,
+          message: ex.message + " Reload the companion to establish your session before starting the action again.",
+        });
+      } else {
+        setRequestFailure({
+          action: retryAction,
+          message: ex.message,
+          retry: () => {
+            if (signInVersion.current !== retryVersion) return;
+            return act(
+              retryAction,
+              data,
+              standalone || retryAction === "state" ? undefined : originatingProfileId,
+            );
+          },
+        });
+      }
     } finally {
       pending.current = false;
-      setBusy(false);
+      const login = queuedLogin.current;
+      queuedLogin.current = null;
+      if (login) {
+        await act("login", login);
+      } else {
+        setBusy(false);
+      }
     }
   }
   useEffect(() => {
+    const clearLegacyFragment = () => {
+      const fragment = location.hash.slice(1);
+      if (/^(?:(?:profile(?:[-_]?id)?)[=:/-])?[a-f\d]{32}$/i.test(fragment))
+        history.replaceState(history.state, "", location.pathname + location.search);
+    };
+    clearLegacyFragment();
+    window.addEventListener("hashchange", clearLegacyFragment);
     if (!standalone) act("state");
+    return () => window.removeEventListener("hashchange", clearLegacyFragment);
   }, []);
   useEffect(() => {
     if (home || settings || screen !== "Companion") {
@@ -524,11 +602,20 @@ function App() {
   }
   const composer = (
     <div className="compose">
-      {error && (
+      {requestFailure && (
         <p role="alert">
-          {error} <button onClick={() => retry.current?.()}>Retry</button>
+          {requestFailure.action === "confirm" && "Your roster was not saved. "}
+          {requestFailure.action === "save" && "Your profile was not saved. "}
+          {requestFailure.message}{" "}
+          {requestFailure.afterSignIn && (requestFailure.action === "confirm"
+            ? "Review and save the roster again in your signed-in account."
+            : requestFailure.action === "save"
+              ? "Save this profile creates a guest recovery key. Your Google-linked profile is already saved and can be recovered by signing in with Google."
+              : "Start the action again in your signed-in account if you still need it.")}
+          {requestFailure.retry && <button disabled={busy} onClick={requestFailure.retry}>Retry</button>}
         </p>
       )}
+      {loginError && <p role="alert">{loginError}</p>}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -600,10 +687,17 @@ function App() {
             )}
             <div className="headerActions">
               {!standalone && <AlertBell team={state.team} profile={account.profileId} review={()=>{showSettings(false);setScreen("My roster");}}/>}
+              {account.googleLinked && (
+                <AccountMenu
+                  account={account.googleAccount}
+                  busy={busy}
+                  signOut={() => act("logout")}
+                />
+              )}
               <button
                 className="roundControl"
                 aria-label={
-                  settings ? "Close" : saved ? "Saved profile" : "My session"
+                  settings ? "Close" : account.googleLinked ? "Session settings" : saved ? "Saved profile" : "My session"
                 }
                 title={settings ? "Close session settings" : "Session settings"}
                 onClick={() => showSettings(!settings)}
@@ -641,7 +735,7 @@ function App() {
                       history.replaceState(null, "", location.pathname);
                       await act("state");
                     } catch (e) {
-                      setError(e.message);
+                      setRequestFailure({ message: e.message });
                     }
                   }}
                 >
@@ -649,21 +743,25 @@ function App() {
                 </button>
               </section>
             )}
+            {!standalone && !account.googleLinked && (
+              <section className="guestSignIn" aria-label="Sign in">
+                <strong>{saved ? "Saved profile" : "Guest"}</strong>
+                <p>Sign in to save and recover your roster</p>
+                {account.googleEnabled && (
+                  <GoogleLogin
+                    key={signInAttempt}
+                    call={call}
+                    disabled={busy}
+                    signIn={signIn}
+                  />
+                )}
+              </section>
+            )}
             <Appearance visible={settings} />
             {settings && (
               <section className="panel sessionCard">
                 <h2>Your session</h2>
                 <Reminder account={account} call={call} update={setAccount} />
-                {account.profileId && (
-                  <small>Profile ID · {account.profileId}</small>
-                )}
-                {account.googleLinked && <p>Signed in with Google</p>}
-                {account.googleEnabled && !account.googleLinked && (
-                  <GoogleLogin
-                    call={call}
-                    signIn={(credential) => act("login", { credential })}
-                  />
-                )}
                 <p>
                   {standalone
                     ? "Offline preview. This window keeps your conversation in memory until it closes."
@@ -697,7 +795,7 @@ function App() {
                         </button>
                       </>
                     )}
-                    {saved && (
+                    {saved && !account.googleLinked && (
                       <button disabled={busy} onClick={() => act("logout")}>
                         Sign out
                       </button>
@@ -839,7 +937,7 @@ function App() {
                             <Roster
                               team={state.team}
                               sleeperEnabled={account.sleeperEnabled}
-                              key={draftText}
+                              key={JSON.stringify([account.profileId, signInAttempt, draftText])}
                               draftText={draftText}
                               draftPlayer={draftPlayer}
                               busy={busy}
@@ -849,7 +947,7 @@ function App() {
                           {reply.kind === "audit" && state.team && (
                             <SlotForm
                               team={state.team}
-                              error={error}
+                              error={requestFailure?.action === "compare" ? requestFailure.message : ""}
                               goal={state.goal}
                               busy={busy}
                               submit={(data) => act("compare", data)}

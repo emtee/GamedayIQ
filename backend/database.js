@@ -6,7 +6,7 @@ export function migrate(db) {
       CREATE TABLE IF NOT EXISTS sessions(key TEXT PRIMARY KEY,owner INTEGER REFERENCES profiles(id) ON DELETE CASCADE,expires INTEGER);
       CREATE TABLE IF NOT EXISTS metrics(day TEXT,event TEXT,count INTEGER,PRIMARY KEY(day,event));`);
     const version = db.prepare("PRAGMA user_version").get().user_version;
-    if (version > 2)
+    if (version > 3)
       throw Error("Database requires a newer application version.");
     if (version === 0)
       db.exec(`
@@ -24,6 +24,9 @@ export function migrate(db) {
       db.exec(`CREATE TABLE alerts(owner INTEGER PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,email TEXT NOT NULL,deadline TEXT NOT NULL,quiet_from INTEGER NOT NULL,quiet_until INTEGER NOT NULL);
       CREATE TABLE briefings(event TEXT PRIMARY KEY,owner INTEGER REFERENCES alerts(owner) ON DELETE CASCADE,stop_key TEXT UNIQUE,created TEXT,status TEXT);
       PRAGMA user_version=2;`);
+    if (version < 3)
+      db.exec(`ALTER TABLE identities ADD COLUMN account TEXT;
+      PRAGMA user_version=3;`);
     db.exec("COMMIT");
   } catch (e) {
     db.exec("ROLLBACK");

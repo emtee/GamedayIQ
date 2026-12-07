@@ -3,7 +3,11 @@ import { normalize } from "./normalize.js";
 const googleKeys = createRemoteJWKSet(
   new URL("https://www.googleapis.com/oauth2/v3/certs"),
 );
-export async function googleSubject(
+export async function googleSubject(...args) {
+  return (await googleClaims(...args)).sub;
+}
+
+async function googleClaims(
   credential,
   nonce,
   { audience = process.env.GOOGLE_CLIENT_ID, keys = googleKeys } = {},
@@ -23,7 +27,7 @@ export async function googleSubject(
     (payload.azp && payload.azp !== audience)
   )
     throw Error("Sign-in challenge mismatch.");
-  return payload.sub;
+  return payload;
 }
 export async function json(url, request = fetch) {
   const res = await request(url, { signal: AbortSignal.timeout(20000) });

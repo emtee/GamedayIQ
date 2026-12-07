@@ -6,6 +6,7 @@ import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { resolve, extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { decodeJwt } from "jose";
 import { weekboard, rosterMatchup } from "./backend/weekboard.js";
 import { parseRoster } from "./src/coach.js";
 import { empty, transition } from "./src/session.js";
@@ -67,6 +68,7 @@ export function service(
     ip = "local",
     verified,
     routeIntent,
+    expectedProfileId,
   }) {
     const minute = Math.floor(Date.now() / 60000);
     if (limits.get("minute") !== minute) {
@@ -83,6 +85,17 @@ export function service(
         "SELECT p.* FROM profiles p JOIN sessions s ON p.id=s.owner WHERE s.key=? AND s.expires>?",
       )
       .get(key, Date.now());
+    const profileMatches = (id) =>
+      typeof id === "string" && id.length > 0 && profile?.public_id === id;
+    if (
+      (expectedProfileId !== undefined && !profileMatches(expectedProfileId)) ||
+      (Object.hasOwn(data, "expectedProfileId") && !profileMatches(data.expectedProfileId))
+    ) {
+      throw Object.assign(
+        failure("The active session no longer matches the profile for this retry. Reload the companion before starting the action again.", 409),
+        { code: "PROFILE_MISMATCH" },
+      );
+    }
     let setCookie, recovery;
     if (action === "resume") {
       const saved =
@@ -113,10 +126,9 @@ export function service(
     const id = () =>
       db.prepare("SELECT public_id FROM profiles WHERE id=?").get(profile.id)
         .public_id;
-    const linked = () =>
-      !!db
-        .prepare("SELECT owner FROM identities WHERE owner=?")
-        .get(profile.id);
+    const identity = () =>
+      db.prepare("SELECT account FROM identities WHERE owner=?").get(profile.id);
+    const linked = () => !!identity();
     const trial = (process.env.PRO_TRIAL_IDS || "").split(",").includes(id());
     if (action === "reminder") {
       if (
@@ -195,7 +207,7 @@ export function service(
           throw failure("Sign out before switching accounts.", 409);
         if (existing) profile = existing;
         else {
-          db.prepare("INSERT INTO identities VALUES(?,?)").run(
+          db.prepare("INSERT INTO identities(subject, owner) VALUES(?,?)").run(
             data.subject,
             profile.id,
           );
@@ -205,6 +217,11 @@ export function service(
           );
           profile.recovery = null;
         }
+        if (data.googleAccount)
+          db.prepare("UPDATE identities SET account=? WHERE owner=?").run(
+            JSON.stringify(data.googleAccount),
+            profile.id,
+          );
         db.prepare("DELETE FROM sessions WHERE key=?").run(key);
         setCookie = session(profile.id);
         db.exec("COMMIT");
@@ -267,9 +284,10 @@ export function service(
     db.prepare(
       "INSERT INTO metrics VALUES(date('now'),?,1) ON CONFLICT(day,event) DO UPDATE SET count=count+1",
     ).run(action);
+    const google = identity();
     return {
       state,
-      saved: !!profile.recovery || linked(),
+      saved: !!profile.recovery || !!google,
       profileId: id(),
       trial,
       reminder: preferences(db, profile.id),
@@ -280,7 +298,8 @@ export function service(
         .get(profile.id)?.status,
       mailEnabled: process.env.GAMEDAY_SENDMAIL === "1",
       googleEnabled: !!clientId,
-      googleLinked: linked(),
+      googleLinked: !!google,
+      googleAccount: google?.account ? JSON.parse(google.account) : undefined,
       sleeperEnabled,
       setCookie,
       recovery,
@@ -307,10 +326,25 @@ export function service(
       } catch {
         throw failure("Google could not verify the sign-in. Retry.", 401);
       }
+      let googleAccount;
+      try {
+        // The verifier authenticated this exact credential before we read its display claims.
+        const claims = decodeJwt(ctx.data.credential);
+        if (claims.sub === subject) {
+          googleAccount = {
+            name: typeof claims.name === "string" ? claims.name.trim() : "",
+            email: claims.email_verified === true && typeof claims.email === "string"
+              ? claims.email.trim()
+              : "",
+          };
+        }
+      } catch {
+        // Subject-only verifier adapters can return a subject for opaque credentials.
+      }
       return handle({
         ...ctx,
         verified: verifiedLogin,
-        data: { subject, nonce: challenge.nonce },
+        data: { subject, nonce: challenge.nonce, googleAccount },
       });
     }
     if (ctx.action === "sleeper") {
@@ -465,6 +499,7 @@ export function createHandler(app, port) {
       const context = {
         cookie: req.headers.cookie,
         ip: req.socket.remoteAddress,
+        expectedProfileId: req.headers["x-expected-profile-id"],
       };
       if (isImage) {
         if (!context.cookie) throw failure("Start a session first.", 401);
@@ -487,7 +522,10 @@ export function createHandler(app, port) {
       if (setCookie) res.setHeader("Set-Cookie", setCookie);
       send(200, JSON.stringify(result));
     } catch (err) {
-      send(err.status || 400, JSON.stringify({ error: err.message }));
+      send(err.status || 400, JSON.stringify({
+        error: err.message,
+        code: err.code === "PROFILE_MISMATCH" ? err.code : undefined,
+      }));
     }
   };
 }

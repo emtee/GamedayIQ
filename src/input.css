@@ -1485,9 +1485,41 @@ button.brand,
   --indicator-color: white;
   --color-checked: #1c3224;
 }
-.panel.sessionCard > small {
-  display: block;
+.guestSignIn {
+  max-width: 650px;
+  margin: 0 auto 16px;
+}
+.guestSignIn p {
+  margin: 4px 0 8px;
+}
+.guestSignIn button + div:not(:empty) {
+  margin-top: 8px;
+}
+.accountDisclosure {
+  position: relative;
+}
+.accountDisclosure .roundControl {
+  font-weight: 750;
+}
+.accountPopover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  width: min(250px, calc(100vw - 100px));
+  padding: 14px;
+  border: 1px solid var(--quiet);
+  border-radius: 15px;
+  background: var(--ion-background-color);
+  box-shadow: 0 10px 24px #0003;
   overflow-wrap: anywhere;
+}
+.accountPopover small {
+  display: block;
+  margin-top: 4px;
+}
+.accountPopover button {
+  display: block;
+  margin-top: 12px;
 }
 .panel.sessionCard .recoveryField {
   margin: 22px 0 8px;

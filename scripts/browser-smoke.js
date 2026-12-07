@@ -25,15 +25,17 @@ try {
       page.getByRole("button", { name, exact: true }).click();
     const select = (name, value) =>
       page.getByRole("combobox", { name, exact: true }).selectOption(value);
+    const guestLabel = page.getByText("Guest", { exact: true });
+    await guestLabel.waitFor();
+    await page.getByText("Sign in to save and recover your roster", { exact: true }).waitFor();
+    const sessionCookie = async () => (await context.cookies()).find(({ name }) => name === "gdiq")?.value;
     await click("My session");
-    const profileId = async () => {
-      const text = await page.getByText(/Profile ID ·/).textContent();
-      return text.match(/[a-f0-9]{32}/)[0];
-    };
-    const guest = await profileId();
+    await page.getByRole("button", { name: "Save this profile", exact: true }).waitFor();
+    const guest = await sessionCookie();
+    assert.ok(guest);
     await page.reload();
     await click("My session");
-    assert.equal(await profileId(), guest, "guest continuity after reload");
+    assert.equal(await sessionCookie(), guest, "guest continuity after reload");
     await click("Close");
     await page
       .getByRole("button", { name: /Teach me fantasy football/ })
@@ -125,7 +127,7 @@ try {
       ),
     );
     await click("My session");
-    assert.equal(await profileId(), guest);
+    assert.equal(await sessionCookie(), guest);
     await page.locator('ion-segment-button[value="dark"]').click();
     await page.locator('html[data-theme="dark"]').waitFor();
     await page.reload();
@@ -134,32 +136,37 @@ try {
     await click("Save this profile");
     const recovery = await page.locator("code").textContent();
     assert.equal(
-      await profileId(),
+      await sessionCookie(),
       guest,
-      "first save retains guest profile ID",
+      "first save retains the guest session",
     );
     await click("Sign out");
     await page
       .getByRole("button", { name: "Save this profile", exact: true })
       .waitFor();
-    assert.notEqual(await profileId(), guest);
+    await guestLabel.waitFor();
+    assert.notEqual(await sessionCookie(), guest);
+    const signedOutGuest = await sessionCookie();
+    await click("Close");
+    await click("Main navigation");
+    await click("My roster");
+    await page.getByRole("button", { name: "Import my roster", exact: true }).waitFor();
+    await click("My session");
     await page.getByLabel("Recovery key", { exact: true }).fill(recovery);
     await click("Resume saved profile");
     await click("Main navigation");
     await click("My roster");
     await page.getByText("3 players", { exact: true }).waitFor();
     await click("Saved profile");
-    assert.equal(
-      await profileId(),
-      guest,
-      "recovery restores original profile",
-    );
+    assert.notEqual(await sessionCookie(), signedOutGuest, "recovery rotates the session");
+    const restored = await sessionCookie();
     await click("Delete my data");
     await click("Confirm deletion");
     await page
       .getByRole("button", { name: "Save this profile", exact: true })
       .waitFor();
-    assert.notEqual(await profileId(), guest);
+    await guestLabel.waitFor();
+    assert.notEqual(await sessionCookie(), restored);
     await page.getByLabel("Recovery key", { exact: true }).fill(recovery);
     await click("Resume saved profile");
     await page

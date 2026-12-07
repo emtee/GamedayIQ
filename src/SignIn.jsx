@@ -16,7 +16,7 @@ function loadSdk() {
     });
   return sdk;
 }
-export function GoogleLogin({ call, signIn }) {
+export function GoogleLogin({ call, disabled, signIn }) {
   const ref = useRef(null),
     mounted = useRef(false),
     [msg, set] = useState(""),
@@ -30,6 +30,7 @@ export function GoogleLogin({ call, signIn }) {
   async function begin() {
     B(true);
     set("");
+    ref.current.replaceChildren();
     try {
       const { clientId, nonce } = await call("challenge");
       await loadSdk();
@@ -38,9 +39,12 @@ export function GoogleLogin({ call, signIn }) {
       google.initialize({
         client_id: clientId,
         nonce,
-        callback: (r) => mounted.current && signIn(r.credential),
+        callback: (r) => {
+          if (!mounted.current) return;
+          ref.current.replaceChildren();
+          signIn(r.credential);
+        },
       });
-      ref.current.replaceChildren();
       google.renderButton(ref.current, {
         theme: "outline",
         type: "standard",
@@ -54,15 +58,9 @@ export function GoogleLogin({ call, signIn }) {
   }
   return (
     <div>
-      <button disabled={busy} onClick={begin}>
+      <button disabled={disabled || busy} onClick={begin}>
         Sign in with Google
       </button>
-      <p>
-        <small>
-          First sign-in saves this guest session. Returning users resume their
-          saved profile.
-        </small>
-      </p>
       <div ref={ref} />
       {msg && <p role="alert">{msg}</p>}
     </div>
