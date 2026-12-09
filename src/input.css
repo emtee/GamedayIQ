@@ -1857,13 +1857,6 @@ button.brand,
 }
 .homeWeek h2, .homeWeek p { margin: 0; }
 .homeWeek .assessmentLabel, .homeWeekGame { color: var(--quiet); }
-.homeWeekAction {
-  display: flex;
-  align-items: flex-start;
-  gap: .65rem;
-  padding-top: .65rem;
-  border-top: 1px solid color-mix(in srgb, var(--quiet) 30%, transparent);
-}
 .homeWeek button {
   display: inline-flex;
   align-items: center;
@@ -1872,3 +1865,11 @@ button.brand,
   min-height: 44px;
 }
 .homeWeek .uiIcon { flex: none; width: 18px; height: 18px; }
+
+.homeWeek button.homeWeekAction {
+  justify-self: stretch;
+  text-align: start;
+  padding: .7rem .85rem;
+  background: var(--home-panel);
+}
+.homeWeekAction span { flex: 1; }

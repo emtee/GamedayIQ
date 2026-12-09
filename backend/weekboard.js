@@ -26,8 +26,15 @@ export function rosterMatchup(db, team, practice = false) {
     minute: "2-digit",
   }).format(today);
   const lookup = db.prepare("SELECT team FROM nfl_players WHERE id=?");
+  const sample = practice
+    ? db
+        .prepare(
+          "SELECT id FROM nfl_players WHERE name=? AND position=? AND team=?",
+        )
+        .get("Justin Jefferson", "WR", "MIN")
+    : null;
   const players = practice
-    ? [{ name: "Justin Jefferson", team: "MIN", role: "starter" }]
+    ? [{ name: "Justin Jefferson", team: "MIN", nflId: sample?.id }]
     : (team?.players || [])
         .filter((p) => ["starter", "bench"].includes(p.role) && p.nflId)
         .map((p) => ({ ...p, team: lookup.get(p.nflId)?.team }));
@@ -43,11 +50,12 @@ export function rosterMatchup(db, team, practice = false) {
         ),
     )
     .sort((a, b) => kickoff(a).localeCompare(kickoff(b)))[0];
+  const player =
+    game && players.find((p) => p.team === game.home || p.team === game.away);
   return {
     game: game || null,
-    player: game
-      ? players.find((p) => p.team === game.home || p.team === game.away).name
-      : null,
+    player: player?.name ?? null,
+    playerId: player?.nflId ?? null,
   };
 }
 

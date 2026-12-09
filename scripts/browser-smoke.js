@@ -182,7 +182,17 @@ try {
     await page.goto(new URL("/?home=practice", base).href);
     const matchup = page.getByRole("region", { name: "MIN at NE" });
     await matchup.getByText(/Justin Jefferson on the sample roster/).waitFor();
-    await matchup.getByText(/Check Justin Jefferson’s status/).waitFor();
+    for (const theme of ["dark", "light"]) {
+      if (theme === "light") {
+        await click("My session");
+        await page.locator('ion-segment-button[value="light"]').click();
+        await click("Close");
+      }
+      await page.locator(`html[data-theme="${theme}"]`).waitFor();
+      await matchup.getByRole("button", { name: /Check Justin Jefferson’s status/ }).click();
+      await page.getByRole("heading", { name: "Justin Jefferson", exact: true }).waitFor();
+      await click("GameDayIQ home");
+    }
     await click("View full schedule and rankings");
     const week = page.getByRole("combobox", { name: "Schedule week" });
     await week.waitFor();
@@ -190,6 +200,18 @@ try {
     await page.locator("details[open]").getByText(/Week 14 schedule/).waitFor();
     await page.getByText(/Fantasy rankings/).click();
     await page.getByText(/Top 10 by total recorded PPR points/).waitFor();
+    await page.goto(base);
+    await click("Analyze my fantasy team");
+    await page.getByLabel("Player rows").fill(
+      "WR | Alex Lane | bye\nWR | Jordan Reedley | bench",
+    );
+    await select("Platform", "Practice");
+    await click("Review players");
+    await click("Confirm reviewed roster");
+    await click("Close roster alert");
+    await click("GameDayIQ home");
+    await page.getByRole("button", { name: /Check whether Jordan Reedley/ }).click();
+    await page.locator("button:focus").filter({ hasText: "Jordan Reedley" }).waitFor();
     assert.deepEqual(errors, []);
     console.log(
       `${viewport.width} × ${viewport.height} Chrome journeys passed`,

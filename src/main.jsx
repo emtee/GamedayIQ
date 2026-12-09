@@ -433,6 +433,7 @@ function App() {
     [deleting, setDeleting] = useState(false);
   const [matchupWeek, setMatchupWeek] = useState(13);
   const [weekEntry, setWeekEntry] = useState(null);
+  const [rosterFocus, setRosterFocus] = useState(null);
   const practiceHome = new URLSearchParams(location.search).get("home") === "practice";
   function openHomeWeek(week) {
     setWeekEntry({week});
@@ -445,6 +446,16 @@ function App() {
     [name, searchName] = useState(""),
     [playerId, setPlayerId] = useState(""),
     [account, setAccount] = useState({});
+  function openPlayer(player, id) {
+    searchName(player);
+    setPlayerId(id || "");
+    setScreen("Players");
+  }
+  function openHomeRoster(id, week) {
+    if (week) setMatchupWeek(week);
+    setRosterFocus(id || null);
+    setScreen("My roster");
+  }
   const [stopToken, clearStop] = useState(() =>
     new URLSearchParams(location.search).get("unsubscribe"),
   );
@@ -686,7 +697,7 @@ function App() {
               </button>
             )}
             <div className="headerActions">
-              {!standalone && <AlertBell team={state.team} profile={account.profileId} review={()=>{showSettings(false);setScreen("My roster");}}/>}
+              {!standalone && <AlertBell team={state.team} profile={account.profileId} review={()=>{showSettings(false);openHomeRoster();}}/>}
               {account.googleLinked && (
                 <AccountMenu
                   account={account.googleAccount}
@@ -711,6 +722,7 @@ function App() {
                   navigate={(v) => {
                     showSettings(false);
                     setWeekEntry(null);
+                    setRosterFocus(null);
                     setScreen(v);
                     if (v === "Companion") showWelcome(true);
                     searchName("");
@@ -828,7 +840,7 @@ function App() {
                 </div>
               </section>
             )}
-            {!settings && screen === "This week" && account.profileId && <WeekBoard call={call} team={state.team} review={()=>setScreen("My roster")} initialWeek={weekEntry?.week} fromHome={!!weekEntry}/>}
+            {!settings && screen === "This week" && account.profileId && <WeekBoard call={call} team={state.team} review={()=>openHomeRoster()} initialWeek={weekEntry?.week} fromHome={!!weekEntry}/>}
             {!settings && screen === "Practice scenarios" && <PracticeScenarios Assessment={RosterAssessment}/>}
             {!settings && screen === "Players" && (
               <Players
@@ -846,11 +858,8 @@ function App() {
                 call={call}
                 team={state.team}
                 edit={() => chat("Update my roster")}
-                inspect={(v, id) => {
-                  setPlayerId(id);
-                  searchName(v);
-                  setScreen("Players");
-                }}
+                focusPlayerId={rosterFocus}
+                inspect={openPlayer}
               />
             )}
             {!settings &&
@@ -862,7 +871,14 @@ function App() {
                 >
                   {composer}
                   {!standalone && account.profileId && (
-                    <HomeWeek call={call} team={state.team} practice={practiceHome} openWeek={openHomeWeek} />
+                    <HomeWeek
+                      call={call}
+                      team={state.team}
+                      practice={practiceHome}
+                      openWeek={openHomeWeek}
+                      openPlayer={openPlayer}
+                      openRoster={openHomeRoster}
+                    />
                   )}
                   <div className="homeShortcuts">
                     <button disabled={busy} onClick={() => chat(starters[3])}>

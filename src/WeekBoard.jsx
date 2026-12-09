@@ -26,6 +26,8 @@ export function rosterNotice(team) {
               " is eligible to cover the open slot."
             : "Check your bench or available waivers for eligible cover.";
     return {
+      rosterId: (["bye", "out"].includes(flagged.role) && peer ? peer : flagged)
+        .id,
       title:
         flagged.name +
         {
@@ -159,7 +161,14 @@ function gameTime(g) {
   });
   return day + (g.time ? " · " + g.time + " ET" : "");
 }
-export function HomeWeek({ call, team, practice, openWeek }) {
+export function HomeWeek({
+  call,
+  team,
+  practice,
+  openWeek,
+  openPlayer,
+  openRoster,
+}) {
   const [preview, setPreview] = useState(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -182,7 +191,7 @@ export function HomeWeek({ call, team, practice, openWeek }) {
       clearInterval(timer);
     };
   }, [call, team, practice]);
-  const { game, player } = preview || {};
+  const { game, player, playerId } = preview || {};
   const notice = practice ? null : rosterNotice(team);
   const action =
     notice?.body ||
@@ -191,6 +200,10 @@ export function HomeWeek({ call, team, practice, openWeek }) {
       : team
         ? "Check kickoff times and player availability on your league platform."
         : "Confirm a roster to see which kickoffs matter to your lineup.");
+  const followAction =
+    notice || !game
+      ? () => openRoster(notice?.rosterId, game?.week)
+      : () => openPlayer(player, playerId);
   return (
     <section
       className="decisionCard homeWeek"
@@ -204,7 +217,8 @@ export function HomeWeek({ call, team, practice, openWeek }) {
       </h2>
       {game ? (
         <p className="homeWeekGame">
-          {gameTime(game)} · {player} on {practice ? "the sample roster" : "your roster"}
+          {gameTime(game)} · {player} on{" "}
+          {practice ? "the sample roster" : "your roster"}
         </p>
       ) : (
         <p className="homeWeekGame">
@@ -217,10 +231,15 @@ export function HomeWeek({ call, team, practice, openWeek }) {
                 : "Add your team to see a matchup here."}
         </p>
       )}
-      <p className="homeWeekAction">
+      <button
+        type="button"
+        className="homeWeekAction fadeEdge"
+        onClick={followAction}
+      >
         <Icon name="flag" />
         <span>{action}</span>
-      </p>
+        <Icon name="right" />
+      </button>
       <button
         className="fadeEdge"
         onClick={() => openWeek(game?.week)}

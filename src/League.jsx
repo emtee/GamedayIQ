@@ -206,7 +206,16 @@ function WeekSelector({ week, onSelect }) {
     </section>
   );
 }
-export function Team({ team, edit, inspect, call, week, setWeek }) {
+export function Team({ team, edit, inspect, call, week, setWeek, focusPlayerId }) {
+  const focusedRow = useRef(null);
+  useEffect(() => {
+    if (!focusPlayerId || !focusedRow.current) return;
+    const frame = requestAnimationFrame(() => {
+      focusedRow.current?.focus({ preventScroll: true });
+      focusedRow.current?.scrollIntoView({ block: "center" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [team, focusPlayerId]);
   const [brief, setBrief] = useState(null),
     [error, setError] = useState("");
   useEffect(() => {
@@ -292,6 +301,7 @@ export function Team({ team, edit, inspect, call, week, setWeek }) {
                   return (
                     <li key={p.id}>
                       <button
+                        ref={p.id === focusPlayerId ? focusedRow : null}
                         onClick={() =>
                           unmatched || practice
                             ? edit()
