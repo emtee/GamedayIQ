@@ -77,3 +77,10 @@ Separated evidence, suggested questions, and session ratings below assistant rep
 ### 2026-12-08 · Home matchup preview
 
 Home highlights the earliest upcoming kickoff for an eligible matched roster player and offers one next action. The full schedule opens at the same week with fantasy rankings available below. The local preview at `/?home=practice` uses a sample roster and a fixed Week 14 review date.
+
+### 2026-12-11 · Insights page
+
+Added an Insights page to the main menu: a scrollable feed of rule-generated cards (breakouts and slumps against 2025, team changes, mid-season moves, target-share shifts, yards after catch, EPA per attempt, rushing first-down rate, hot streaks and weekly risers) with type and position filters and paging. Every number comes from the local snapshot; no model writes card text. Schema 4 adds `nfl_history`, `insights` and `insights_meta`; insights rebuild after each feed install. Chat answers "what stands out" and "insights" questions from the same cards, and named-player answers add one insight. Refreshed the bundled 2026 snapshot through Week 13 with deeper stat fields and added a 2025 season summary.
+
+Verified the production build, 18 Node tests (4 new), the HTTP smoke tests, and Chrome journeys at 390 × 844 and 1440 × 900, including a new Insights journey.
+

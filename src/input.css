@@ -1873,3 +1873,169 @@ button.brand,
   background: var(--home-panel);
 }
 .homeWeekAction span { flex: 1; }
+.insightsFeed {
+  --card: #1b261e;
+  --edge: #33452f;
+  --well: #101510;
+  --tag-bg: #2a3a17;
+  max-width: 720px;
+  margin: auto;
+  padding-bottom: 32px;
+}
+:root[data-theme="light"] .insightsFeed {
+  --card: #fff;
+  --edge: #c7d6c0;
+  --well: #f1f5ec;
+  --tag-bg: #e4efd6;
+}
+.insightsMeta {
+  margin: 4px 0 12px;
+  color: var(--quiet);
+  font-size: 13px;
+}
+.insightChips {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+}
+.insightChips button {
+  flex: none;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 18px;
+  font-size: 13px;
+}
+.ion-page .insightChips button[aria-pressed="true"],
+:root[data-theme="light"] .ion-page .insightChips button[aria-pressed="true"] {
+  background: #c6ef77;
+  border-color: #c6ef77;
+  color: #203218;
+  font-weight: 700;
+}
+.insightFresh {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--lime);
+  font-size: 12px;
+  font-weight: 600;
+}
+.insightFresh::before,
+.insightFresh::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--edge);
+}
+.insightList {
+  display: grid;
+  gap: 14px;
+  margin-top: 8px;
+}
+.insightCard {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--edge);
+  border-radius: 18px;
+  background: linear-gradient(160deg, var(--home-panel, var(--card)), var(--card));
+}
+.insightTop,
+.insightFoot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.insightTop small,
+.insightWho small,
+.insightFoot small {
+  color: var(--quiet);
+  font-size: 12px;
+}
+.insightTag {
+  padding: 3px 10px;
+  border-radius: 10px;
+  background: var(--tag-bg);
+  color: var(--lime);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.insightWho {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+}
+.ion-page .insightCard .insightPlayer,
+:root[data-theme="light"] .ion-page .insightCard .insightPlayer {
+  padding: 0;
+  min-height: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: left;
+}
+.insightCard .insightPlayer:hover {
+  text-decoration: underline;
+}
+.insightHeadline {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.insightCompare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.insightCompare div {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--well);
+}
+.insightCompare dt {
+  color: var(--quiet);
+  font-size: 11px;
+}
+.insightCompare dd {
+  margin: 2px 0 0;
+  color: var(--quiet);
+  font-size: 20px;
+  font-weight: 700;
+}
+.insightCompare dd.now {
+  color: var(--lime);
+}
+.tone-down .insightCompare dd.now {
+  color: #ffb4b4;
+}
+:root[data-theme="light"] .tone-down .insightCompare dd.now {
+  color: #9b2c2c;
+}
+.insightWhy {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.insightFoot {
+  padding-top: 10px;
+  border-top: 1px solid var(--edge);
+}
+.insightCard .insightAsk {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 18px;
+  color: var(--lime);
+  font-size: 13px;
+}
+.insightMore {
+  display: block;
+  margin: 16px auto 0;
+}

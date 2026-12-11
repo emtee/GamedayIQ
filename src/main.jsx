@@ -13,6 +13,7 @@ import { ComposerTools } from "./ComposerTools.jsx";
 import { LineupCard } from "./LineupCard.jsx";
 import { WeekBoard, HomeWeek, AlertBell } from "./WeekBoard.jsx";
 import { PracticeScenarios } from "./PracticeScenarios.jsx";
+import { Insights } from "./Insights.jsx";
 import SlotForm from "./SlotForm.jsx";
 import { empty, transition } from "./session.js";
 import { starters, practice, parseRoster, rosterTakeaway, edition } from "./coach.js";
@@ -841,6 +842,7 @@ function App() {
               </section>
             )}
             {!settings && screen === "This week" && account.profileId && <WeekBoard call={call} team={state.team} review={()=>openHomeRoster()} initialWeek={weekEntry?.week} fromHome={!!weekEntry}/>}
+            {!settings && screen === "Insights" && account.profileId && <Insights call={call} onPlayer={openPlayer} onAsk={(q) => chat(q)}/>}
             {!settings && screen === "Practice scenarios" && <PracticeScenarios Assessment={RosterAssessment}/>}
             {!settings && screen === "Players" && (
               <Players

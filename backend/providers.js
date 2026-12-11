@@ -1,5 +1,5 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { normalize } from "./normalize.js";
+import { normalize, summarizeSeason } from "./normalize.js";
 const googleKeys = createRemoteJWKSet(
   new URL("https://www.googleapis.com/oauth2/v3/certs"),
 );
@@ -46,6 +46,15 @@ export async function fetchFeed(season) {
         json(base + f + "/" + season + ".json"),
       ),
     )),
+  );
+}
+export async function fetchHistory(season) {
+  return summarizeSeason(
+    await json(
+      "https://raw.githubusercontent.com/antonwilms/sleeper-dashboard-data/main/nflverse/gamelogs/" +
+        season +
+        ".json",
+    ),
   );
 }
 export async function sleeperDraft(

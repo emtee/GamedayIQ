@@ -218,6 +218,37 @@ try {
     );
     await context.close();
   }
+  // Insights journey. Both viewports above share one local IP, so wait for a fresh
+  // rate-limit minute instead of pushing the shared 90-requests-per-minute budget.
+  await new Promise((r) => setTimeout(r, 61000 - (Date.now() % 60000)));
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 1440, height: 900 },
+  ]) {
+    const context = await browser.newContext({ viewport, locale: "en-US" });
+    const page = await context.newPage();
+    page.setDefaultTimeout(10000);
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto(process.env.GAMEDAY_TEST_URL || "http://127.0.0.1:8765");
+    const click = (name) =>
+      page.getByRole("button", { name, exact: true }).click();
+    await page.getByText("Your football questions will appear here.").waitFor();
+    await click("Main navigation");
+    await click("Insights");
+    await page.getByRole("heading", { name: "Insights" }).waitFor();
+    await page.locator(".insightCard").first().waitFor();
+    assert.ok((await page.locator(".insightCard").count()) >= 12);
+    await click("Hidden stats");
+    await page.getByText("Hidden stat", { exact: true }).first().waitFor();
+    await click("All");
+    await page.locator(".insightCard").first().getByRole("button", { name: "Ask about this" }).click();
+    await page.getByText(/^What stands out about /).last().waitFor();
+    await page.getByText(/Open Insights for more/).last().waitFor();
+    assert.deepEqual(errors, []);
+    console.log(`${viewport.width} × ${viewport.height} Insights journey passed`);
+    await context.close();
+  }
 } finally {
   await browser.close();
 }

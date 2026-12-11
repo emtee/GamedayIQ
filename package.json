@@ -10,6 +10,7 @@
     "test:browser": "node scripts/browser-smoke.js",
     "migrate": "node scripts/database.js",
     "data:sync": "node scripts/database.js --refresh",
+    "data:snapshot": "node scripts/snapshot.js",
     "data:backtest": "node scripts/backtest.js",
     "verify": "npm run build && npm test && python3 tests/http_smoke.py"
   },

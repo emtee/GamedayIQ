@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { ensureInsights, playerInsights, topInsights } from "./insights.js";
 export function migrate(db) {
   db.exec("PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
   try {
@@ -6,7 +7,7 @@ export function migrate(db) {
       CREATE TABLE IF NOT EXISTS sessions(key TEXT PRIMARY KEY,owner INTEGER REFERENCES profiles(id) ON DELETE CASCADE,expires INTEGER);
       CREATE TABLE IF NOT EXISTS metrics(day TEXT,event TEXT,count INTEGER,PRIMARY KEY(day,event));`);
     const version = db.prepare("PRAGMA user_version").get().user_version;
-    if (version > 3)
+    if (version > 4)
       throw Error("Database requires a newer application version.");
     if (version === 0)
       db.exec(`
@@ -27,18 +28,59 @@ export function migrate(db) {
     if (version < 3)
       db.exec(`ALTER TABLE identities ADD COLUMN account TEXT;
       PRAGMA user_version=3;`);
+    if (version < 4)
+      db.exec(`CREATE TABLE nfl_history(season INTEGER NOT NULL,id TEXT NOT NULL,summary TEXT NOT NULL,PRIMARY KEY(season,id));
+      CREATE TABLE nfl_history_meta(season INTEGER PRIMARY KEY,source TEXT,as_of TEXT);
+      CREATE TABLE insights(id TEXT PRIMARY KEY,rank INTEGER NOT NULL,category TEXT NOT NULL,position TEXT NOT NULL,player_id TEXT NOT NULL,card TEXT NOT NULL);
+      CREATE INDEX insights_rank ON insights(rank);
+      CREATE INDEX insights_player ON insights(player_id,rank);
+      CREATE TABLE insights_meta(id INTEGER PRIMARY KEY CHECK(id=1),built_from TEXT,built TEXT);
+      PRAGMA user_version=4;`);
     db.exec("COMMIT");
   } catch (e) {
     db.exec("ROLLBACK");
     throw e;
   }
-  if (!db.prepare("SELECT id FROM nfl_feed").get())
-    installFeed(
+  if (!db.prepare("SELECT season FROM nfl_history_meta").get())
+    installHistory(
       db,
       JSON.parse(
-        readFileSync(new URL("../data/nfl-2026.json", import.meta.url), "utf8"),
+        readFileSync(new URL("../data/nfl-2025-summary.json", import.meta.url), "utf8"),
       ),
     );
+  const bundled = JSON.parse(
+    readFileSync(new URL("../data/nfl-2026.json", import.meta.url), "utf8"),
+  );
+  const installed = db.prepare("SELECT season,as_of FROM nfl_feed").get();
+  // Install the bundled snapshot on first run, or when it is newer than the installed feed.
+  if (
+    !installed ||
+    (bundled.season === installed.season &&
+      Object.entries(JSON.parse(installed.as_of)).every(
+        ([k, v]) => Date.parse(bundled.asOf[k]) >= Date.parse(v),
+      ) &&
+      Date.parse(bundled.asOf.stats) > Date.parse(JSON.parse(installed.as_of).stats))
+  )
+    installFeed(db, bundled);
+  ensureInsights(db);
+}
+export function installHistory(db, history) {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    db.prepare("DELETE FROM nfl_history WHERE season=?").run(history.season);
+    const insert = db.prepare("INSERT INTO nfl_history VALUES(?,?,?)");
+    for (const p of history.players)
+      insert.run(history.season, p.id, JSON.stringify(p));
+    db.prepare("INSERT OR REPLACE INTO nfl_history_meta VALUES(?,?,?)").run(
+      history.season,
+      history.source,
+      history.asOf,
+    );
+    db.exec("COMMIT");
+  } catch (e) {
+    db.exec("ROLLBACK");
+    throw e;
+  }
 }
 export function installFeed(db, feed) {
   db.exec("BEGIN IMMEDIATE");
@@ -68,6 +110,7 @@ export function installFeed(db, feed) {
     db.exec("ROLLBACK");
     throw e;
   }
+  ensureInsights(db);
 }
 export function catalog(db, data) {
   const feed = db.prepare("SELECT * FROM nfl_feed").get();
@@ -139,6 +182,18 @@ export function contextAnswer(db, question, team) {
       "SELECT id,name,position FROM nfl_players WHERE instr(?,lower(name))>0",
     )
     .all(q);
+  const asksInsight = /insight|did you know|stands? out|unusual|surpris|hidden stat/.test(q);
+  if (asksInsight) {
+    const rosterIds =
+      team && team.platform !== "Practice"
+        ? team.players.map((p) => p.nflId).filter(Boolean)
+        : [];
+    const cards = names.length
+      ? names.slice(0, 3).flatMap((p) => playerInsights(db, p.id, 2))
+      : topInsights(db, rosterIds.length ? rosterIds : null, 4);
+    if (cards.length) return insightAnswer(db, cards, !names.length && rosterIds.length > 0);
+    if (!names.length) return null;
+  }
   const chosen = names.length
     ? names
     : /roster stats|my player stats/.test(q) && team
@@ -172,6 +227,13 @@ export function contextAnswer(db, question, team) {
           " receiving yards."
       : p.name + " has no recorded regular-season line in this snapshot.";
   });
+  const extra = names.length
+    ? chosen.slice(0, 2).flatMap((p) => playerInsights(db, p.id, 1))
+    : [];
+  if (extra.length)
+    facts.push(
+      ...extra.map((c) => "Did you know: " + c.player + " — " + lower(c.headline)),
+    );
   const feed = db.prepare("SELECT * FROM nfl_feed").get();
   return {
     version: 1,
@@ -184,6 +246,32 @@ export function contextAnswer(db, question, team) {
       JSON.parse(feed.as_of).stats +
       ". Check current availability before lineup changes.",
     chips: ["Playoff checklist", "Analyze my fantasy team"],
+  };
+}
+const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+function insightAnswer(db, cards, roster) {
+  const feed = db.prepare("SELECT source,as_of FROM nfl_feed").get();
+  const lines = cards.map(
+    (c, i) =>
+      (cards[i - 1]?.player === c.player
+        ? "Also: " + c.headline
+        : c.player + " (" + c.meta + "): " + c.headline) +
+      " " +
+      c.compare.map((x) => x.label + " " + x.value).join(", ") +
+      ".",
+  );
+  return {
+    version: 1,
+    kind: "evidence",
+    text:
+      (roster ? "From your roster: " : "") +
+      lines.join(" ") +
+      " Observed results from " +
+      feed.source +
+      " as of " +
+      JSON.parse(feed.as_of).stats +
+      ". Open Insights for more.",
+    chips: ["Show me insights", "Analyze my fantasy team"],
   };
 }
 export function enrichRoster(db, team) {
