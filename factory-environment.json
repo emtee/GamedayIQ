@@ -1,0 +1,22 @@
+{
+  "up": ["sh", "-c", "npm run build && exec node server.js"],
+  "ports": {"port": 8766},
+  "env": {
+    "PORT": "{port}",
+    "GAMEDAY_DB": "{workspace}/gameday.sqlite"
+  },
+  "ready": {"url": "http://127.0.0.1:{port}/", "status": 200, "timeout_seconds": 180},
+  "smoke": [
+    {
+      "name": "app shell and state API",
+      "argv": [
+        "python3", "-c",
+        "import json, os, urllib.request as u; base = 'http://127.0.0.1:' + os.environ['SF_PORT_PORT']; page = u.urlopen(base + '/', timeout=10); assert page.status == 200 and b'<' in page.read(), 'app shell'; req = u.Request(base + '/api/state', data=b'{}', headers={'Content-Type': 'application/json'}); res = u.urlopen(req, timeout=10); assert res.status == 200, res.status; json.loads(res.read()); print('GameDayIQ app shell and /api/state OK')"
+      ],
+      "timeout_seconds": 60
+    }
+  ],
+  "share": ["node_modules"],
+  "copy": ["gameday.sqlite"],
+  "ttl_minutes": 120
+}
