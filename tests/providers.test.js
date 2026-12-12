@@ -74,7 +74,8 @@ test("migration is repeatable and preserves old guest context; failed refresh ro
     assert.throws(() =>
       installFeed(db, {
         season: 2026,
-        asOf: prior.asOf,
+        // Newer timestamps, so the install is attempted and must roll back.
+        asOf: { ...prior.asOf, stats: "2099-01-01T00:00:00Z" },
         players: [{}],
         games: [],
       }),

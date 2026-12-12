@@ -20,6 +20,7 @@ import {
   waiverShortlist,
   installFeed,
 } from "./backend/database.js";
+import { insightsPage } from "./backend/insights.js";
 import {
   googleSubject,
   sleeperDraft,
@@ -150,6 +151,12 @@ export function service(
       return { players: team.players };
     }
     if (action === "catalog") return catalog(db, data);
+    if (action === "insights") {
+      db.prepare(
+        "INSERT INTO metrics VALUES(date('now'),?,1) ON CONFLICT(day,event) DO UPDATE SET count=count+1",
+      ).run(data.cursor ? "insights_more" : "insights");
+      return insightsPage(db, data);
+    }
     if (action === "waivers") {
       if (
         data.available !== true ||
