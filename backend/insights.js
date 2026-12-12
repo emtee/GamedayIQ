@@ -8,6 +8,9 @@ const MIN_PRIOR_GAMES = 8; // previous season
 const PER_PLAYER = 2;
 const LIMIT = 150;
 
+// Under 3 PPR a game is a backup role, where averages mostly reflect garbage-time snaps.
+const MIN_PPG = 3;
+const notable = ({ after, d }) => after >= MIN_PPG && (Math.abs(d) >= 3 || after >= 12);
 const sum = (games, k) => games.reduce((a, g) => a + (g[k] ?? 0), 0);
 const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
 const one = (n) => n.toFixed(1);
@@ -54,7 +57,7 @@ function card(p, type, category, score, fields) {
 const detectors = {
   breakout(players) {
     return players
-      .filter((p) => p.prior && p.n >= MIN_GAMES && p.prior.team === p.team)
+      .filter((p) => p.prior && p.n >= MIN_GAMES && p.prior.team === p.team && p.ppg >= MIN_PPG)
       .map((p) => ({ p, d: p.ppg - p.prior.ppg }))
       .filter(({ d }) => Math.abs(d) >= 5)
       .sort((a, b) => Math.abs(b.d) - Math.abs(a.d))
@@ -78,24 +81,31 @@ const detectors = {
       });
   },
   teamChange(players) {
+    // Averages use only games played for each named team: the prior team's games last
+    // season and the current team's games this season. Mid-season movers are covered below.
     return players
-      .filter((p) => p.prior && p.n >= MIN_GAMES && p.prior.team !== p.team)
-      .map((p) => ({ p, d: p.ppg - p.prior.ppg }))
-      .filter(({ p, d }) => Math.abs(d) >= 3 || p.ppg >= 12)
+      .filter((p) => p.prior && p.prior.team !== p.team && new Set(p.games.map((g) => g.team)).size === 1)
+      .map((p) => {
+        const was = p.prior.teams?.[p.prior.team];
+        if (!was || was.games < MIN_GAMES) return null;
+        const before = was.ppr / was.games, after = p.ppg;
+        return { p, was, before, after, d: after - before };
+      })
+      .filter((x) => x && notable(x))
       .sort((a, b) => Math.abs(b.d) - Math.abs(a.d))
-      .map(({ p, d }) =>
+      .map(({ p, was, before, after, d }) =>
         card(p, "team", "Movers", Math.abs(d) * 4 + 8, {
           tag: "Changed teams",
           meta: p.position + " · " + p.prior.team + " → " + p.team,
           headline:
             d >= 0
-              ? (p.ppg >= 2 * p.prior.ppg ? "More than doubled his output" : "Scoring " + one(d) + " more PPR points per game") + " since moving to " + p.team + "."
+              ? (after >= 2 * before ? "More than doubled his output" : "Scoring " + one(d) + " more PPR points per game") + " since moving to " + p.team + "."
               : "Scoring " + one(-d) + " fewer PPR points per game since moving to " + p.team + ".",
           compare: [
-            { label: p.prior.season + " PPR / game (" + p.prior.team + ")", value: one(p.prior.ppg) },
-            { label: p.season + " PPR / game (" + p.team + ")", value: one(p.ppg) },
+            { label: p.prior.season + " PPR / game (" + p.prior.team + ")", value: one(before) },
+            { label: p.season + " PPR / game (" + p.team + ")", value: one(after) },
           ],
-          why: "Based on games played for each team; trades and signings since the last update may not show yet.",
+          why: "Averages cover " + was.games + " games with " + p.prior.team + " and " + p.n + " with " + p.team + ". Trades and signings since the last update may not show yet.",
           tone: d >= 0 ? "up" : "down",
         }),
       );
@@ -148,6 +158,7 @@ const detectors = {
       .map((p) => ({ p, att: sum(p.games, "attempts"), epa: sum(p.games, "epa") }))
       .filter(({ p, att }) => p.position === "QB" && att >= 200)
       .sort((a, b) => b.epa / b.att - a.epa / a.att);
+    if (qbs.length < 2) return [];
     return qbs.slice(0, 3).map(({ p, att, epa }, i) => {
       const next = qbs[i === 0 ? 1 : 0];
       return card(p, "epa", "Hidden stats", 38 - i * 5, {
@@ -282,27 +293,32 @@ export function buildInsights(db) {
   return out.slice(0, LIMIT);
 }
 
-export function installInsights(db) {
-  const feed = db.prepare("SELECT as_of FROM nfl_feed").get();
-  const cards = buildInsights(db);
+export const feedKey = (feed) => feed.as_of + "#" + (feed.format ?? 1);
+
+// Writes cards for the feed currently in the database. Callers own the transaction,
+// so a feed install and its cards commit or roll back together.
+export function writeInsights(db, build = buildInsights) {
+  const feed = db.prepare("SELECT as_of,format FROM nfl_feed").get();
+  const cards = build(db);
+  db.exec("DELETE FROM insights");
+  const insert = db.prepare("INSERT INTO insights(id,rank,category,position,player_id,card) VALUES(?,?,?,?,?,?)");
+  cards.forEach((c, i) => insert.run(c.id, i, c.category, c.position, c.playerId, JSON.stringify(c)));
+  db.prepare("INSERT OR REPLACE INTO insights_meta VALUES(1,?,?)").run(feedKey(feed), new Date().toISOString());
+  return cards.length;
+}
+
+export function ensureInsights(db) {
+  const feed = db.prepare("SELECT as_of,format FROM nfl_feed").get();
+  const meta = db.prepare("SELECT built_from FROM insights_meta").get();
+  if (!feed || meta?.built_from === feedKey(feed)) return;
   db.exec("BEGIN IMMEDIATE");
   try {
-    db.exec("DELETE FROM insights");
-    const insert = db.prepare("INSERT INTO insights(id,rank,category,position,player_id,card) VALUES(?,?,?,?,?,?)");
-    cards.forEach((c, i) => insert.run(c.id, i, c.category, c.position, c.playerId, JSON.stringify(c)));
-    db.prepare("INSERT OR REPLACE INTO insights_meta VALUES(1,?,?)").run(feed.as_of, new Date().toISOString());
+    writeInsights(db);
     db.exec("COMMIT");
   } catch (e) {
     db.exec("ROLLBACK");
     throw e;
   }
-  return cards.length;
-}
-
-export function ensureInsights(db) {
-  const feed = db.prepare("SELECT as_of FROM nfl_feed").get();
-  const meta = db.prepare("SELECT built_from FROM insights_meta").get();
-  if (feed && meta?.built_from !== feed.as_of) installInsights(db);
 }
 
 const PAGE = 12;
@@ -312,9 +328,9 @@ export function insightsPage(db, data = {}) {
   const cursor = Number.isInteger(data.cursor) && data.cursor >= 0 ? data.cursor : 0;
   const rows = db
     .prepare(
-      "SELECT rank,card FROM insights WHERE (?1 IS NULL OR category=?1) AND (?2 IS NULL OR position=?2) AND rank>=?3 ORDER BY rank LIMIT ?4",
+      "SELECT rank,card FROM insights WHERE ($category IS NULL OR category=$category) AND ($position IS NULL OR position=$position) AND rank>=$cursor ORDER BY rank LIMIT $limit",
     )
-    .all(category, position, cursor, PAGE + 1);
+    .all({ $category: category, $position: position, $cursor: cursor, $limit: PAGE + 1 });
   const feed = db.prepare("SELECT season,source,as_of FROM nfl_feed").get();
   const meta = db.prepare("SELECT built FROM insights_meta").get();
   const cards = rows.slice(0, PAGE).map((r) => JSON.parse(r.card));

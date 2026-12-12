@@ -82,5 +82,7 @@ Home highlights the earliest upcoming kickoff for an eligible matched roster pla
 
 Added an Insights page to the main menu: a scrollable feed of rule-generated cards (breakouts and slumps against 2025, team changes, mid-season moves, target-share shifts, yards after catch, EPA per attempt, rushing first-down rate, hot streaks and weekly risers) with type and position filters and paging. Every number comes from the local snapshot; no model writes card text. Schema 4 adds `nfl_history`, `insights` and `insights_meta`; insights rebuild after each feed install. Chat answers "what stands out" and "insights" questions from the same cards, and named-player answers add one insight. Refreshed the bundled 2026 snapshot through Week 13 with deeper stat fields and added a 2025 season summary.
 
-Verified the production build, 18 Node tests (4 new), the HTTP smoke tests, and Chrome journeys at 390 × 844 and 1440 × 900, including a new Insights journey.
+Review fixes: the Insights query uses named SQLite parameters (positional numbered placeholders failed on Node 22.14). A feed install, its cards and their metadata now commit in one transaction, and a failed card build keeps the previous snapshot. Team-change cards average only games played for each named team, using per-team splits in the 2025 summary. Explicit zero target shares are kept. Snapshot format 2 lets existing databases pick up richer stats, and an identical snapshot is not rewritten. Players under 3 PPR per game get no breakout, slump or team-change card.
+
+Verified on Node 22.14.0 and 22.23.5: production build, 21 Node tests and the HTTP smoke tests. Chrome journeys, including the Insights journey, passed at 390 × 844 and 1440 × 900.
 

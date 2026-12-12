@@ -1,3 +1,5 @@
+// Bump when the stored per-game fields change, so existing databases reinstall the snapshot.
+export const FORMAT = 2;
 export function normalize(roster, logs, schedule) {
   const season = Number(roster.season);
   if (
@@ -52,6 +54,7 @@ export function normalize(roster, logs, schedule) {
     throw Error("Incomplete NFL feed");
   return {
     season,
+    format: FORMAT,
     source: "nflverse via sleeper-dashboard-data",
     asOf: {
       rosters: roster.generatedAt,
@@ -79,7 +82,10 @@ export function depth(g) {
     yac: num(g.receivingYardsAfterCatch),
     targetShare: num(g.targetShare),
   };
-  for (const k of Object.keys(out)) if (out[k] === null || out[k] === 0) delete out[k];
+  // Missing values are omitted. Zeros are omitted too, except target share, where an
+  // explicit 0 is a real observation that must count toward the season average.
+  for (const k of Object.keys(out))
+    if (out[k] === null || (out[k] === 0 && k !== "targetShare")) delete out[k];
   for (const k of ["epa", "cpoe", "targetShare"])
     if (k in out) out[k] = +out[k].toFixed(4);
   return out;
@@ -112,11 +118,25 @@ export function summarizeSeason(logs) {
       targetShare: shares.length
         ? +(shares.reduce((a, b) => a + b, 0) / shares.length).toFixed(4)
         : null,
+      // Per-team splits, so team-labelled comparisons average only that team's games.
+      teams: Object.fromEntries(
+        [...new Set(games.map((g) => g.team))].map((team) => {
+          const own = games.filter((g) => g.team === team);
+          return [
+            team,
+            {
+              games: own.length,
+              ppr: +own.reduce((a, g) => a + (Number(g.fantasyPointsPpr) || 0), 0).toFixed(2),
+            },
+          ];
+        }),
+      ),
     });
   }
   if (!players.length) throw Error("Incomplete NFL history");
   return {
     season,
+    format: FORMAT,
     source: "nflverse via sleeper-dashboard-data",
     asOf: logs.generatedAt,
     players,
