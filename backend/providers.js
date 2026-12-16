@@ -1,5 +1,5 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { normalize, parseCsv } from "./normalize.js";
+import { normalize, parseCsv, summarizeSeason } from "./normalize.js";
 import { installCalendar, installFeed } from "./database.js";
 const googleKeys = createRemoteJWKSet(
   new URL("https://www.googleapis.com/oauth2/v3/certs"),
@@ -67,6 +67,21 @@ export async function fetchFeed(season, request = fetch) {
     parseCsv(stats.body),
     parseCsv(games.body),
     { rosters: roster.at, stats: stats.at, schedule: games.at },
+  );
+}
+// Completed-season totals for last-season comparisons on the Insights page.
+export async function fetchHistory(season, request = fetch) {
+  const [roster, stats] = await Promise.all(
+    [
+      RELEASES + "rosters/roster_" + season + ".csv",
+      RELEASES + "stats_player/stats_player_week_" + season + ".csv",
+    ].map((u) => text(u, request)),
+  );
+  return summarizeSeason(
+    season,
+    parseCsv(roster.body),
+    parseCsv(stats.body),
+    stats.at,
   );
 }
 export async function fetchCalendar(season, request = fetch) {

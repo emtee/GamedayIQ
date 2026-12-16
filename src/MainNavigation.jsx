@@ -44,7 +44,7 @@ export function MainNavigation({ current, navigate }) {
         <Icon name="menu" />
       </button>
       <nav id="main-links" aria-label="Main navigation" hidden={!open}>
-        {["Companion", "This week", "My roster", "Players", "Practice scenarios"].map((label) => (
+        {["Companion", "Insights", "This week", "My roster", "Players", "Practice scenarios"].map((label) => (
           <button
             key={label}
             aria-current={current === label ? "page" : undefined}
