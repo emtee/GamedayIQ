@@ -107,8 +107,24 @@ export async function refreshData(db, season, request = fetch) {
     fetchFeed(season, request).then((feed) => installFeed(db, feed)),
     fetchCalendar(season, request).then((c) => installCalendar(db, c)),
   ]);
+  // What each source did, for the admin sync history.
+  const said = (r, changed) =>
+    r.status === "rejected"
+      ? "failed: " + String(r.reason?.message || r.reason)
+      : changed(r.value)
+        ? "updated"
+        : "unchanged";
+  const outcome = {
+    season,
+    feed: said(results[0], (v) => v !== false),
+    calendar: said(results[1], () => true),
+  };
   const failed = results.find((r) => r.status === "rejected");
-  if (failed) throw failed.reason;
+  if (failed) {
+    const error = failed.reason instanceof Error ? failed.reason : Error(String(failed.reason));
+    throw Object.assign(error, { outcome });
+  }
+  return outcome;
 }
 export async function sleeperDraft(
   { league, username },

@@ -15,6 +15,7 @@ import { WeekBoard, HomeWeek, AlertBell } from "./WeekBoard.jsx";
 import { PracticeScenarios } from "./PracticeScenarios.jsx";
 import { Insights } from "./Insights.jsx";
 import SlotForm from "./SlotForm.jsx";
+import { Admin } from "./Admin.jsx";
 import { empty, transition } from "./session.js";
 import { starters, practice, parseRoster, rosterTakeaway, edition } from "./coach.js";
 setupIonicReact({ mode: "md", animated: false });
@@ -40,6 +41,7 @@ async function call(action, data = {}, expectedProfileId) {
   if (!res.ok) {
     const error = Error(result.error || "Request failed. Retry when ready.");
     error.code = result.code;
+    error.status = res.status;
     throw error;
   }
   return result;
@@ -1064,4 +1066,7 @@ function App() {
     </IonApp>
   );
 }
-createRoot(document.getElementById("root")).render(<App />);
+const adminPage = !standalone && location.pathname === "/admin";
+createRoot(document.getElementById("root")).render(
+  adminPage ? <Admin call={call} /> : <App />,
+);

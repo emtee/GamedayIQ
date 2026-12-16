@@ -57,6 +57,8 @@ Next product work after launch: start/sit questions, and a way to read tester fe
 
 https://gameday.157-180-90-49.sslip.io, from `/opt/gamedayiq` on the server. `deploy/.env` there sets `GAMEDAY_HOST`. A daily cron job (`/etc/cron.d/gamedayiq-backup`) runs `deploy/backup.sh`. Backups stay on the server, so copying them off it is still to do, as is an uptime check.
 
+The admin area is at `/admin`. It stays closed until admin settings are added to `deploy/.env`; see [admin.md](admin.md).
+
 To redeploy the committed code:
 
 ```bash

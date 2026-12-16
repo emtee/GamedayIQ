@@ -12,7 +12,8 @@
     "data:sync": "node scripts/database.js --refresh",
     "data:backtest": "node scripts/backtest.js",
     "verify": "npm run build && npm test && python3 tests/http_smoke.py",
-    "data:bundle": "node scripts/bundle.js"
+    "data:bundle": "node scripts/bundle.js",
+    "admin:key": "node scripts/admin-key.js"
   },
   "dependencies": {
     "@capacitor/core": "7.4.4",

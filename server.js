@@ -21,6 +21,15 @@ import {
 } from "./backend/database.js";
 import { insightsPage } from "./backend/insights.js";
 import {
+  adminEmails,
+  adminView,
+  keyMatches,
+  pruneRecords,
+  recordVisit,
+  trackSync,
+  REFRESH_EVERY,
+} from "./backend/admin.js";
+import {
   googleSubject,
   sleeperDraft,
   classify,
@@ -45,11 +54,23 @@ export function service(
     clientId = process.env.GOOGLE_CLIENT_ID,
     sleeperEnabled = process.env.SLEEPER_AUTHORIZED === "1",
     request = fetch,
+    admins = adminEmails(),
+    adminKeyDigest = process.env.GAMEDAY_ADMIN_KEY_SHA256,
   } = {},
 ) {
   const db = new DatabaseSync(filename);
   migrate(db);
   const limits = new Map();
+  function throttle(ip, bucket = "", max = 90) {
+    const minute = Math.floor(Date.now() / 60000);
+    if (limits.get("minute") !== minute) {
+      limits.clear();
+      limits.set("minute", minute);
+    }
+    const name = bucket + ip;
+    limits.set(name, (limits.get(name) || 0) + 1);
+    if (limits.get(name) > max) throw failure("Pause a moment and retry.", 429);
+  }
   function session(owner) {
     const key = token();
     db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(
@@ -70,13 +91,7 @@ export function service(
     routeIntent,
     expectedProfileId,
   }) {
-    const minute = Math.floor(Date.now() / 60000);
-    if (limits.get("minute") !== minute) {
-      limits.clear();
-      limits.set("minute", minute);
-    }
-    limits.set(ip, (limits.get(ip) || 0) + 1);
-    if (limits.get(ip) > 90) throw failure("Pause a moment and retry.", 429);
+    throttle(ip);
     const key = hash(
       /(?:^|;\s*)gdiq=([a-f0-9]{64})(?:;|$)/.exec(cookie)?.[1] || "",
     );
@@ -113,6 +128,7 @@ export function service(
       db.exec(
         "DELETE FROM sessions WHERE expires < unixepoch('subsec')*1000; DELETE FROM profiles WHERE recovery IS NULL AND id NOT IN (SELECT owner FROM identities) AND id NOT IN (SELECT owner FROM sessions)",
       );
+      pruneRecords(db);
       const result = db
         .prepare("INSERT INTO profiles(state) VALUES(?)")
         .run(JSON.stringify(empty()));
@@ -123,6 +139,8 @@ export function service(
       };
       setCookie = session(profile.id);
     }
+    // "authorize" is an internal pre-check that is always followed by the real action.
+    if (action !== "authorize") recordVisit(db, profile.id);
     const id = () =>
       db.prepare("SELECT public_id FROM profiles WHERE id=?").get(profile.id)
         .public_id;
@@ -315,7 +333,72 @@ export function service(
       recovery,
     };
   }
+  // Admin access: a Google profile whose verified email is allowlisted, or an admin-key session.
+  function adminAccess(cookie = "") {
+    const now = Date.now();
+    const adminKey = /(?:^|;\s*)gdiq_admin=([a-f0-9]{64})(?:;|$)/.exec(cookie)?.[1];
+    if (
+      adminKey &&
+      db
+        .prepare("SELECT 1 FROM admin_sessions WHERE key=? AND expires>?")
+        .get(hash(adminKey), now)
+    )
+      return { admin: true, via: "key", email: "" };
+    const key = /(?:^|;\s*)gdiq=([a-f0-9]{64})(?:;|$)/.exec(cookie)?.[1];
+    const row =
+      key &&
+      db
+        .prepare(
+          "SELECT i.account FROM sessions s JOIN identities i ON i.owner=s.owner WHERE s.key=? AND s.expires>?",
+        )
+        .get(hash(key), now);
+    let email = "";
+    try {
+      email = String(JSON.parse(row?.account || "null")?.email || "").toLowerCase();
+    } catch {}
+    return email && admins.has(email)
+      ? { admin: true, via: "google", email }
+      : { admin: false, via: "", email };
+  }
+  function admin({ action, data = {}, cookie = "", ip = "local" }) {
+    throttle(ip);
+    if (action === "adminkey") {
+      // Few tries per minute, on top of the general limit.
+      throttle(ip, "adminkey:", 5);
+      if (!keyMatches(data.key, adminKeyDigest))
+        throw failure("That admin key was not recognized.", 401);
+      const value = token();
+      db.prepare("INSERT INTO admin_sessions VALUES(?,?)").run(
+        hash(value),
+        Date.now() + 12 * 3600000,
+      );
+      return {
+        admin: true,
+        setCookie: "gdiq_admin=" + value + "; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200",
+      };
+    }
+    if (action === "adminlogout") {
+      const value = /(?:^|;\s*)gdiq_admin=([a-f0-9]{64})(?:;|$)/.exec(cookie)?.[1];
+      if (value) db.prepare("DELETE FROM admin_sessions WHERE key=?").run(hash(value));
+      return {
+        ok: true,
+        setCookie: "gdiq_admin=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0",
+      };
+    }
+    const access = adminAccess(cookie);
+    if (data.view === "access")
+      return {
+        admin: access.admin,
+        via: access.via,
+        signedInAs: access.email,
+        googleEnabled: !!clientId,
+        keyEnabled: /^[a-f0-9]{64}$/i.test(adminKeyDigest || ""),
+      };
+    if (!access.admin) throw failure("Admin access only.", 403);
+    return adminView(db, data);
+  }
   async function dispatch(ctx) {
+    if (["admin", "adminkey", "adminlogout"].includes(ctx.action)) return admin(ctx);
     if (ctx.action === "login") {
       handle({ ...ctx, action: "authorize" });
       const key = hash(
@@ -396,8 +479,10 @@ export function service(
         process.env.GAMEDAY_SENDMAIL === "1" ? sendMail : null,
         origin,
       ),
-    refresh: () =>
-      refreshData(db, Number(process.env.NFL_SEASON || 2026), request),
+    refresh: (source = "Scheduled refresh") =>
+      trackSync(db, source, () =>
+        refreshData(db, Number(process.env.NFL_SEASON || 2026), request),
+      ),
     close: () => db.close(),
   };
 }
@@ -463,13 +548,18 @@ export function createHandler(app, port, origin = process.env.GAMEDAY_ORIGIN) {
         !["127.0.0.1:" + port, "localhost:" + port].includes(req.headers.host)
       )
         throw failure("Local connections only.", 403);
+      if (req.method === "GET" && new URL(req.url, "http://localhost").pathname === "/admin/") {
+        res.writeHead(301, { Location: "/admin", "Cache-Control": "no-store" });
+        return res.end();
+      }
       if (req.method === "GET" && !req.url.startsWith("/api/")) {
+        // The admin page is a view of the same single-page app.
         const path = resolve(
           dist,
           "." +
             decodeURIComponent(
               new URL(req.url, "http://localhost").pathname,
-            ).replace(/^\/$/, "/index.html"),
+            ).replace(/^\/(?:admin)?$/, "/index.html"),
         );
         if (!path.startsWith(resolve(dist) + sep))
           throw failure("Invalid path.");
@@ -580,7 +670,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
             ),
           );
       refresh();
-      setInterval(refresh, 6 * 3600000).unref();
+      setInterval(refresh, REFRESH_EVERY).unref();
       const brief = () =>
         app
           .brief(

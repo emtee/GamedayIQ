@@ -9,6 +9,10 @@ services:
     environment:
       PORT: "8765"
       GAMEDAY_ORIGIN: https://${GAMEDAY_HOST:?set GAMEDAY_HOST in deploy/.env}
+      # Optional, all read from deploy/.env. See docs/admin.md.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GAMEDAY_ADMIN_EMAILS: ${GAMEDAY_ADMIN_EMAILS:-}
+      GAMEDAY_ADMIN_KEY_SHA256: ${GAMEDAY_ADMIN_KEY_SHA256:-}
     volumes:
       - data:/var/lib/gameday
     healthcheck:

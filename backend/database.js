@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { asksAvailability } from "../src/coach.js";
+import { logSync } from "./admin.js";
 import { ensureInsights, writeInsights, playerInsights, topInsights } from "./insights.js";
 export function migrate(db) {
   db.exec("PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
@@ -9,7 +10,7 @@ export function migrate(db) {
       CREATE TABLE IF NOT EXISTS metrics(day TEXT,event TEXT,count INTEGER,PRIMARY KEY(day,event));
       CREATE TABLE IF NOT EXISTS nfl_calendar(season INTEGER PRIMARY KEY,retrieved TEXT NOT NULL,kickoffs TEXT NOT NULL);`);
     const version = db.prepare("PRAGMA user_version").get().user_version;
-    if (version > 4)
+    if (version > 5)
       throw Error("Database requires a newer application version.");
     if (version === 0)
       db.exec(`
@@ -39,6 +40,18 @@ export function migrate(db) {
       CREATE INDEX insights_player ON insights(player_id,rank);
       CREATE TABLE insights_meta(id INTEGER PRIMARY KEY CHECK(id=1),built_from TEXT,built TEXT);
       PRAGMA user_version=4;`);
+    if (version < 5)
+      db.exec(`ALTER TABLE profiles ADD COLUMN created INTEGER;
+      CREATE TRIGGER profile_created AFTER INSERT ON profiles WHEN NEW.created IS NULL BEGIN UPDATE profiles SET created=CAST(unixepoch('subsec')*1000 AS INTEGER) WHERE id=NEW.id; END;
+      CREATE TABLE visits(id INTEGER PRIMARY KEY,owner INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,started INTEGER NOT NULL,last_seen INTEGER NOT NULL,requests INTEGER NOT NULL);
+      CREATE INDEX visits_owner ON visits(owner,last_seen);
+      CREATE INDEX visits_started ON visits(started);
+      CREATE TABLE sync_runs(id INTEGER PRIMARY KEY,source TEXT NOT NULL,started INTEGER NOT NULL,finished INTEGER,status TEXT NOT NULL,detail TEXT);
+      CREATE INDEX sync_runs_started ON sync_runs(started);
+      CREATE TABLE admin_sessions(key TEXT PRIMARY KEY,expires INTEGER NOT NULL);
+      PRAGMA user_version=5;`);
+    // A run still marked running at startup was cut off by a restart.
+    db.exec("UPDATE sync_runs SET status='interrupted' WHERE status='running'");
     db.exec("COMMIT");
   } catch (e) {
     db.exec("ROLLBACK");
@@ -57,7 +70,11 @@ export function migrate(db) {
   );
   const installed = db.prepare("SELECT season,as_of,format FROM nfl_feed").get();
   // Install the bundled snapshot on first run, or when it is newer or richer than the installed feed.
-  if (!installed || isNewer(bundled, installed)) installFeed(db, bundled);
+  if (!installed || isNewer(bundled, installed)) {
+    const started = Date.now();
+    installFeed(db, bundled);
+    logSync(db, "Bundled snapshot", "ok", { feed: "updated", season: bundled.season, asOf: bundled.asOf }, started);
+  }
   ensureInsights(db);
 }
 function isNewer(feed, installed) {

@@ -2090,3 +2090,194 @@ button.brand,
   display: block;
   margin: 16px auto 0;
 }
+/* Admin page (/admin). Ionic fixes the body, so the page scrolls inside its own box. */
+.admin {
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  background: #101510;
+  color: #edf2e8;
+  font-size: 15px;
+}
+.admin h1 {
+  font-size: 24px;
+}
+.admin h2 {
+  font-size: 17px;
+  margin: 28px 0 10px;
+}
+.admin a {
+  color: var(--lime);
+}
+.admin button,
+.admin input,
+.admin select {
+  font: inherit;
+  color: inherit;
+  background: #1a221a;
+  border: 1px solid #344032;
+  border-radius: 8px;
+  padding: 7px 12px;
+}
+.admin button:disabled {
+  opacity: 0.5;
+}
+.admin button[aria-pressed="true"] {
+  border-color: var(--lime);
+  color: var(--lime);
+}
+.adminHeader {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px max(18px, env(safe-area-inset-left));
+}
+.adminHeader nav {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.adminMain {
+  width: min(100%, 1040px);
+  margin: 0 auto;
+  padding: 8px 18px 48px;
+}
+.adminSignIn {
+  width: min(100%, 420px);
+  margin: 10vh auto 0;
+  padding: 0 18px;
+  display: grid;
+  gap: 14px;
+}
+.adminSignIn form {
+  display: grid;
+  gap: 8px;
+}
+.adminMuted {
+  color: var(--quiet);
+}
+.adminGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+}
+.adminStat {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid #344032;
+  border-radius: 10px;
+  background: #151c15;
+}
+.adminStat small,
+.adminStat span {
+  color: var(--quiet);
+  font-size: 13px;
+}
+.adminStat strong {
+  font-size: 22px;
+}
+.adminTable {
+  width: 100%;
+  border-collapse: collapse;
+}
+.adminTable th,
+.adminTable td {
+  text-align: left;
+  vertical-align: top;
+  padding: 8px 10px;
+  border-bottom: 1px solid #263026;
+}
+.adminTable th {
+  color: var(--quiet);
+  font-weight: 500;
+  font-size: 13px;
+}
+.adminTable .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.adminRow {
+  cursor: pointer;
+}
+.adminRow:hover {
+  background: #151c15;
+}
+.admin .adminLink {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.adminHeader .adminLink,
+.adminMain > .adminLink {
+  color: var(--lime);
+}
+.adminKind {
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 99px;
+  font-size: 11px;
+  background: #263026;
+  color: var(--quiet);
+  white-space: nowrap;
+}
+.adminKind.kind-Google {
+  color: var(--lime);
+}
+.adminFilters,
+.adminPager {
+  display: flex;
+  gap: 8px;
+  margin: 16px 0 6px;
+}
+.adminFilters input {
+  flex: 1;
+  min-width: 0;
+}
+.adminDetail div {
+  font-size: 13px;
+}
+.status-ok {
+  color: var(--lime);
+}
+.status-failed,
+.status-interrupted {
+  color: #ff9b85;
+}
+.adminBars {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 120px;
+  padding-bottom: 18px;
+}
+.adminBars div {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  position: relative;
+}
+.adminBars span {
+  width: 100%;
+  min-height: 2px;
+  background: var(--lime);
+  border-radius: 3px 3px 0 0;
+  opacity: 0.85;
+}
+.adminBars small {
+  position: absolute;
+  bottom: -18px;
+  font-size: 10px;
+  color: var(--quiet);
+}
