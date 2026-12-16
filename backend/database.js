@@ -10,7 +10,7 @@ export function migrate(db) {
       CREATE TABLE IF NOT EXISTS metrics(day TEXT,event TEXT,count INTEGER,PRIMARY KEY(day,event));
       CREATE TABLE IF NOT EXISTS nfl_calendar(season INTEGER PRIMARY KEY,retrieved TEXT NOT NULL,kickoffs TEXT NOT NULL);`);
     const version = db.prepare("PRAGMA user_version").get().user_version;
-    if (version > 5)
+    if (version > 6)
       throw Error("Database requires a newer application version.");
     if (version === 0)
       db.exec(`
@@ -50,6 +50,10 @@ export function migrate(db) {
       CREATE INDEX sync_runs_started ON sync_runs(started);
       CREATE TABLE admin_sessions(key TEXT PRIMARY KEY,expires INTEGER NOT NULL);
       PRAGMA user_version=5;`);
+    if (version < 6)
+      db.exec(`ALTER TABLE visits ADD COLUMN visitor TEXT;
+      CREATE INDEX visits_visitor ON visits(visitor,started);
+      PRAGMA user_version=6;`);
     // A run still marked running at startup was cut off by a restart.
     db.exec("UPDATE sync_runs SET status='interrupted' WHERE status='running'");
     db.exec("COMMIT");

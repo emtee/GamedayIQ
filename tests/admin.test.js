@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { service } from "../server.js";
+import http from "node:http";
+import { service, createHandler } from "../server.js";
 import { migrate } from "../backend/database.js";
 import {
   adminEmails,
@@ -97,12 +98,16 @@ test("an allowlisted Google admin sees users, visits and sync", async () => {
 
     const overview = await admin(a, boss, { view: "overview" });
     assert.equal(overview.users.total, 2);
+    assert.equal(overview.users.signedIn, 1);
+    assert.equal(overview.users.guests, 1);
     assert.equal(overview.users.google, 1);
     assert.equal(overview.activity.day.visitors, 2);
     assert.equal(overview.daily.length, 14);
     assert.ok(overview.features.some((f) => f.event === "confirm"));
 
-    const users = await admin(a, boss, { view: "users" });
+    // Signed-in users by default; guests only when asked for.
+    assert.equal((await admin(a, boss, { view: "users" })).total, 1);
+    const users = await admin(a, boss, { view: "users", kind: "all" });
     assert.equal(users.total, 2);
     const withRoster = users.users.find((u) => u.rosterPlayers === 1);
     assert.equal(withRoster.kind, "Guest");
@@ -240,12 +245,59 @@ test("a version 4 database upgrades to 5 and keeps its profiles", () => {
       DROP TRIGGER profile_created; ALTER TABLE profiles DROP COLUMN created; PRAGMA user_version=4;`);
     db.prepare("INSERT INTO profiles(state) VALUES('{}')").run();
     migrate(db);
-    assert.equal(db.prepare("PRAGMA user_version").get().user_version, 5);
+    assert.equal(db.prepare("PRAGMA user_version").get().user_version, 6);
     const old = db.prepare("SELECT created FROM profiles").get();
     assert.equal(old.created, null);
     db.prepare("INSERT INTO profiles(state) VALUES('{}')").run();
     assert.ok(db.prepare("SELECT created FROM profiles ORDER BY id DESC").get().created > 0);
   } finally {
     db.close();
+  }
+});
+
+test("a refresh keeps one profile; a browser that loses its session still counts once", async () => {
+  const a = app();
+  const server = http.createServer();
+  await new Promise((ok) => server.listen(0, "127.0.0.1", ok));
+  const { port } = server.address();
+  server.on("request", createHandler(a, port));
+  const jar = new Map();
+  const load = async () => {
+    const cookie = [...jar].map(([k, v]) => k + "=" + v).join("; ");
+    const r = await fetch(`http://127.0.0.1:${port}/api/state`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...(cookie && { Cookie: cookie }) },
+      body: "{}",
+    });
+    const set = r.headers.getSetCookie();
+    for (const c of set) {
+      const [k, v] = c.split(";")[0].split("=");
+      jar.set(k, v);
+    }
+    return { set, profileId: (await r.json()).profileId };
+  };
+  try {
+    const first = await load();
+    assert.equal(first.set.length, 2);
+    assert.match(first.set[0], /^gdiq=/);
+    assert.match(first.set[1], /^gdiq_vid=[a-f0-9]{32}; HttpOnly; SameSite=Lax; Path=\/; Max-Age=34560000$/);
+    for (let i = 0; i < 4; i++) {
+      const again = await load();
+      assert.equal(again.profileId, first.profileId);
+      assert.equal(again.set.length, 0);
+    }
+    // Session gone (expired, signed out, or a second local copy reused the cookie name).
+    jar.delete("gdiq");
+    const fresh = await load();
+    assert.notEqual(fresh.profileId, first.profileId);
+    assert.deepEqual(fresh.set.map((c) => c.split("=")[0]), ["gdiq"]);
+    const key = (await a.dispatch({ action: "adminkey", data: { key: KEY } })).setCookie;
+    const overview = await admin(a, cookieOf(key), { view: "overview" });
+    assert.equal(overview.users.guests, 2);
+    assert.equal(overview.activity.day.visitors, 1);
+    assert.equal(overview.users.browsers30d, 1);
+  } finally {
+    server.close();
+    a.close();
   }
 });

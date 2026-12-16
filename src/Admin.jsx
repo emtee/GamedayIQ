@@ -68,10 +68,11 @@ function Overview({ call }) {
   return (
     <>
       <section className="adminGrid">
-        <Stat label="Users" value={d.users.total} note={d.users.google + " Google · " + d.users.recovery + " recovery key"} />
-        <Stat label="Active today" value={d.activity.day.visitors} note={d.activity.day.visits + " visits"} />
-        <Stat label="Active this week" value={d.activity.week.visitors} note={d.activity.week.visits + " visits"} />
-        <Stat label="Active this month" value={d.activity.month.visitors} note={d.activity.month.visits + " visits"} />
+        <Stat label="Signed-in users" value={d.users.signedIn} note={d.users.google + " Google · " + d.users.recovery + " recovery key"} />
+        <Stat label="Guest profiles" value={d.users.guests} note="not signed in, removed after 7 days" />
+        <Stat label="Browsers today" value={d.activity.day.visitors} note={d.activity.day.visits + " visits"} />
+        <Stat label="Browsers this week" value={d.activity.week.visitors} note={d.activity.week.visits + " visits"} />
+        <Stat label="Browsers this month" value={d.activity.month.visitors} note={d.activity.month.visits + " visits"} />
         <Stat label="Reminders on" value={d.users.reminders} />
         <Stat
           label="Last data sync"
@@ -157,7 +158,7 @@ function UserDetail({ call, id, back }) {
 
 function Users({ call }) {
   const [q, setQ] = useState(""),
-    [kind, setKind] = useState("all"),
+    [kind, setKind] = useState("signedin"),
     [offset, setOffset] = useState(0),
     [d, set] = useState(null),
     [open, setOpen] = useState(null);
@@ -188,17 +189,20 @@ function Users({ call }) {
             setKind(e.target.value);
           }}
         >
-          <option value="all">All users</option>
+          <option value="signedin">Signed in</option>
           <option value="google">Google</option>
           <option value="recovery">Recovery key</option>
           <option value="guest">Guests</option>
+          <option value="all">Everyone</option>
         </select>
       </div>
       {d === null && <p className="adminMuted">Loading…</p>}
       {d === false && <p role="alert">Could not load users.</p>}
       {d && (
         <>
-          <p className="adminMuted">{d.total} users</p>
+          <p className="adminMuted">
+            {d.total} {kind === "guest" ? "guest profiles" : kind === "all" ? "profiles" : "users"}
+          </p>
           <table className="adminTable">
             <thead>
               <tr><th>User</th><th>Last seen</th><th className="num">Visits</th><th>Roster</th></tr>
@@ -278,7 +282,8 @@ function Visits({ call }) {
       <h2>Visits, last 30 days</h2>
       <Bars days={d.daily} />
       <p className="adminMuted">
-        A visit is one stretch of use with no gap over 30 minutes. Kept for 90 days.
+        A visit is one stretch of use with no gap over 30 minutes. A browser is counted once,
+        even when it starts a new guest profile. Kept for 90 days.
       </p>
       <VisitTable visits={d.visits} showUser />
       <Pager offset={offset} size={50} more={d.more} go={setOffset} />

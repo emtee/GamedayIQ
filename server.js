@@ -95,6 +95,14 @@ export function service(
     const key = hash(
       /(?:^|;\s*)gdiq=([a-f0-9]{64})(?:;|$)/.exec(cookie)?.[1] || "",
     );
+    // One random ID per browser, kept across guest profiles, only for counting unique visitors.
+    let visitor = /(?:^|;\s*)gdiq_vid=([a-f0-9]{32})(?:;|$)/.exec(cookie)?.[1],
+      setVisitor;
+    // Only the app-load call sets it, because that response always carries the cookie.
+    if (!visitor && action === "state") {
+      visitor = randomBytes(16).toString("hex");
+      setVisitor = "gdiq_vid=" + visitor + "; HttpOnly; SameSite=Lax; Path=/; Max-Age=34560000";
+    }
     let profile = db
       .prepare(
         "SELECT p.* FROM profiles p JOIN sessions s ON p.id=s.owner WHERE s.key=? AND s.expires>?",
@@ -140,7 +148,7 @@ export function service(
       setCookie = session(profile.id);
     }
     // "authorize" is an internal pre-check that is always followed by the real action.
-    if (action !== "authorize") recordVisit(db, profile.id);
+    if (action !== "authorize") recordVisit(db, profile.id, Date.now(), visitor ?? null);
     const id = () =>
       db.prepare("SELECT public_id FROM profiles WHERE id=?").get(profile.id)
         .public_id;
@@ -330,6 +338,7 @@ export function service(
       googleAccount: google?.account ? JSON.parse(google.account) : undefined,
       sleeperEnabled,
       setCookie,
+      setVisitor,
       recovery,
     };
   }
@@ -630,13 +639,15 @@ export function createHandler(app, port, origin = process.env.GAMEDAY_ORIGIN) {
       }
       if (!data || typeof data !== "object" || Array.isArray(data))
         throw failure("Invalid request.");
-      const { setCookie, ...result } = await app.dispatch({
+      const { setCookie, setVisitor, ...result } = await app.dispatch({
         ...context,
         action,
         data,
       });
-      if (setCookie)
-        res.setHeader("Set-Cookie", setCookie + (proxied ? "; Secure" : ""));
+      const cookies = [setCookie, setVisitor]
+        .filter(Boolean)
+        .map((c) => c + (proxied ? "; Secure" : ""));
+      if (cookies.length) res.setHeader("Set-Cookie", cookies);
       send(200, JSON.stringify(result));
     } catch (err) {
       send(err.status || 400, JSON.stringify({

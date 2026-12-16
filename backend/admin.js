@@ -5,6 +5,8 @@ const DAY = 86400000;
 export const VISIT_GAP = 30 * 60000;
 export const KEEP_DAYS = 90;
 const PAGE = 50;
+// Unique people: the browser ID where we have one, else the profile.
+const WHO = "coalesce(visitor,'profile:'||owner)";
 const hash = (s) => createHash("sha256").update(s).digest("hex");
 const json = (s) => {
   try {
@@ -35,17 +37,24 @@ export function keyMatches(key, digest = process.env.GAMEDAY_ADMIN_KEY_SHA256) {
 }
 
 // A visit is a run of requests from one profile with no gap longer than 30 minutes.
-export function recordVisit(db, owner, now = Date.now()) {
+// `visitor` is the browser's long-lived random ID, so one browser counts once
+// even when its guest profile is replaced (expiry, sign-out, a second local copy).
+export function recordVisit(db, owner, now = Date.now(), visitor = null) {
   const last = db
     .prepare("SELECT id,last_seen FROM visits WHERE owner=? ORDER BY last_seen DESC LIMIT 1")
     .get(owner);
   if (last && now - last.last_seen < VISIT_GAP)
-    db.prepare("UPDATE visits SET last_seen=?,requests=requests+1 WHERE id=?").run(now, last.id);
+    db.prepare("UPDATE visits SET last_seen=?,requests=requests+1,visitor=coalesce(visitor,?) WHERE id=?").run(
+      now,
+      visitor,
+      last.id,
+    );
   else
-    db.prepare("INSERT INTO visits(owner,started,last_seen,requests) VALUES(?,?,?,1)").run(
+    db.prepare("INSERT INTO visits(owner,started,last_seen,requests,visitor) VALUES(?,?,?,1,?)").run(
       owner,
       now,
       now,
+      visitor,
     );
 }
 
@@ -116,7 +125,7 @@ function daily(db, days, now) {
   const since = now - days * DAY;
   const rows = db
     .prepare(
-      `SELECT date(started/1000,'unixepoch') AS day,count(*) AS visits,count(DISTINCT owner) AS visitors
+      `SELECT date(started/1000,'unixepoch') AS day,count(*) AS visits,count(DISTINCT ${WHO}) AS visitors
        FROM visits WHERE started>=? GROUP BY day ORDER BY day`,
     )
     .all(since);
@@ -132,7 +141,7 @@ function daily(db, days, now) {
 
 function activity(db, since, now) {
   return db
-    .prepare("SELECT count(*) AS visits,count(DISTINCT owner) AS visitors FROM visits WHERE last_seen>=?")
+    .prepare(`SELECT count(*) AS visits,count(DISTINCT ${WHO}) AS visitors FROM visits WHERE last_seen>=?`)
     .get(now - since);
 }
 
@@ -187,8 +196,19 @@ export function adminView(db, data = {}, now = Date.now()) {
     return {
       users: {
         total: count("SELECT count(*) AS n FROM profiles"),
+        signedIn: count(
+          "SELECT count(*) AS n FROM profiles WHERE recovery IS NOT NULL OR id IN (SELECT owner FROM identities)",
+        ),
+        guests: count(
+          "SELECT count(*) AS n FROM profiles WHERE recovery IS NULL AND id NOT IN (SELECT owner FROM identities)",
+        ),
         google: count("SELECT count(*) AS n FROM identities"),
-        recovery: count("SELECT count(*) AS n FROM profiles WHERE recovery IS NOT NULL"),
+        recovery: count(
+          "SELECT count(*) AS n FROM profiles WHERE recovery IS NOT NULL AND id NOT IN (SELECT owner FROM identities)",
+        ),
+        browsers30d: count(
+          `SELECT count(DISTINCT ${WHO}) AS n FROM visits WHERE last_seen>=${Math.floor(now - 30 * DAY)}`,
+        ),
         reminders: count("SELECT count(*) AS n FROM alerts"),
         activeSessions: db
           .prepare("SELECT count(*) AS n FROM sessions WHERE expires>?")
@@ -213,10 +233,11 @@ export function adminView(db, data = {}, now = Date.now()) {
     const q = typeof data.q === "string" ? data.q.trim().toLowerCase().slice(0, 100) : "";
     const filter = {
       all: "",
+      signedin: " WHERE i.subject IS NOT NULL OR p.recovery IS NOT NULL",
       google: " WHERE i.subject IS NOT NULL",
       recovery: " WHERE i.subject IS NULL AND p.recovery IS NOT NULL",
       guest: " WHERE i.subject IS NULL AND p.recovery IS NULL",
-    }[data.kind || "all"];
+    }[data.kind || "signedin"];
     if (filter === undefined) throw Object.assign(Error("Unknown user filter."), { status: 400 });
     let rows = db
       .prepare(`SELECT * FROM (${USERS}${filter}) ORDER BY last_seen IS NULL,last_seen DESC,id DESC`)
