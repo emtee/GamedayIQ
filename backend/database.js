@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
+import { asksAvailability } from "../src/coach.js";
 export function migrate(db) {
   db.exec("PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; BEGIN IMMEDIATE");
   try {
     db.exec(`CREATE TABLE IF NOT EXISTS profiles(id INTEGER PRIMARY KEY,recovery TEXT UNIQUE,state TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS sessions(key TEXT PRIMARY KEY,owner INTEGER REFERENCES profiles(id) ON DELETE CASCADE,expires INTEGER);
-      CREATE TABLE IF NOT EXISTS metrics(day TEXT,event TEXT,count INTEGER,PRIMARY KEY(day,event));`);
+      CREATE TABLE IF NOT EXISTS metrics(day TEXT,event TEXT,count INTEGER,PRIMARY KEY(day,event));
+      CREATE TABLE IF NOT EXISTS nfl_calendar(season INTEGER PRIMARY KEY,retrieved TEXT NOT NULL,kickoffs TEXT NOT NULL);`);
     const version = db.prepare("PRAGMA user_version").get().user_version;
     if (version > 3)
       throw Error("Database requires a newer application version.");
@@ -69,6 +71,13 @@ export function installFeed(db, feed) {
     throw e;
   }
 }
+export function installCalendar(db, { season, retrieved, kickoffs }) {
+  db.prepare("INSERT OR REPLACE INTO nfl_calendar VALUES(?,?,?)").run(
+    season,
+    retrieved,
+    JSON.stringify(kickoffs),
+  );
+}
 export function catalog(db, data) {
   const feed = db.prepare("SELECT * FROM nfl_feed").get();
   const meta = {
@@ -101,6 +110,7 @@ export function catalog(db, data) {
 }
 export function contextAnswer(db, question, team) {
   const q = question.toLowerCase();
+  if (asksAvailability.test(q)) return null;
   if (/catch me up|season briefing|latest scores|schedule/.test(q)) {
     const feed = db.prepare("SELECT * FROM nfl_feed").get(),
       games = JSON.parse(feed.games);

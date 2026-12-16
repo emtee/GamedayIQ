@@ -1873,3 +1873,9 @@ button.brand,
   background: var(--home-panel);
 }
 .homeWeekAction span { flex: 1; }
+
+.guestSignIn a,
+.sessionCard a {
+  color: inherit;
+  text-decoration: underline;
+}

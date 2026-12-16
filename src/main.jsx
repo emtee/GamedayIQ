@@ -431,7 +431,8 @@ function App() {
     [code, setCode] = useState(""),
     [key, setKey] = useState(""),
     [deleting, setDeleting] = useState(false);
-  const [matchupWeek, setMatchupWeek] = useState(13);
+  // null opens the current week, which the server works out from the schedule.
+  const [matchupWeek, setMatchupWeek] = useState(null);
   const [weekEntry, setWeekEntry] = useState(null);
   const [rosterFocus, setRosterFocus] = useState(null);
   const practiceHome = new URLSearchParams(location.search).get("home") === "practice";
@@ -510,7 +511,7 @@ function App() {
       if (result.recovery) setKey(result.recovery);
       if (action === "chat") setInput("");
       if (action === "logout" || action === "delete") {
-        setMatchupWeek(13);
+        setMatchupWeek(null);
         setDraftText(null);
         setDraftPlayer(null);
         setKey("");
@@ -524,7 +525,7 @@ function App() {
         }
       }
       if (action === "resume" || action === "login") {
-        setMatchupWeek(13);
+        setMatchupWeek(null);
         setDraftText(null);
         setDraftPlayer(null);
         setCode("");
@@ -759,6 +760,7 @@ function App() {
               <section className="guestSignIn" aria-label="Sign in">
                 <strong>{saved ? "Saved profile" : "Guest"}</strong>
                 <p>Sign in to save and recover your roster</p>
+                <a href="./privacy.html">Privacy and contact</a>
                 {account.googleEnabled && (
                   <GoogleLogin
                     key={signInAttempt}
@@ -777,8 +779,13 @@ function App() {
                 <p>
                   {standalone
                     ? "Offline preview. This window keeps your conversation in memory until it closes."
-                    : "Your last 24 exchanges and confirmed roster stay in a private local session. A recovery key lets you resume a saved profile. Anyone with the key can open it."}
+                    : "Your last 24 exchanges and confirmed roster stay in a private session. A recovery key lets you resume a saved profile. Anyone with the key can open it."}
                 </p>
+                {!standalone && (
+                  <p>
+                    <a href="./privacy.html">Privacy and contact</a>
+                  </p>
+                )}
                 {!standalone && (
                   <>
                     {!saved && (

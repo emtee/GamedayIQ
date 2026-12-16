@@ -196,8 +196,13 @@ try {
     await click("View full schedule and rankings");
     const week = page.getByRole("combobox", { name: "Schedule week" });
     await week.waitFor();
-    assert.equal(await week.inputValue(), "14");
-    await page.locator("details[open]").getByText(/Week 14 schedule/).waitFor();
+    // The current week moves with the calendar.
+    const current = await week.inputValue();
+    assert.match(current, /^([1-9]|1[0-8])$/);
+    await page
+      .locator("details[open]")
+      .getByText(new RegExp("Week " + current + " schedule"))
+      .waitFor();
     await page.getByText(/Fantasy rankings/).click();
     await page.getByText(/Top 10 by total recorded PPR points/).waitFor();
     await page.goto(base);

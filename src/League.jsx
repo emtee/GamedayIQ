@@ -223,8 +223,12 @@ export function Team({ team, edit, inspect, call, week, setWeek, focusPlayerId }
     setBrief(null);
     setError("");
     if (team)
-      call("week", { week })
-        .then((result) => active && setBrief(result))
+      call("week", week ? { week } : {})
+        .then((result) => {
+          if (!active) return;
+          setBrief(result);
+          if (!week) setWeek(result.week);
+        })
         .catch((e) => active && setError(e.message));
     return () => {
       active = false;
@@ -277,7 +281,7 @@ export function Team({ team, edit, inspect, call, week, setWeek, focusPlayerId }
           Edit roster
         </button>
       </div>
-      <WeekSelector week={week} onSelect={setWeek} />
+      {week && <WeekSelector week={week} onSelect={setWeek} />}
       {error && <p role="alert">{error}</p>}
       {brief?.week === week ? (
         <p className="rosterSource">
@@ -285,7 +289,7 @@ export function Team({ team, edit, inspect, call, week, setWeek, focusPlayerId }
           {date(brief.asOf.stats)} · {brief.source}
         </p>
       ) : (
-        !error && <p role="status">Loading week {week}…</p>
+        !error && <p role="status">Loading {week ? "week " + week : "this week"}…</p>
       )}
       {Object.entries(groups).map(
         ([label, players]) =>

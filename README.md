@@ -23,6 +23,10 @@ The workspace `main` branch includes the complete prototype history through `df8
 
 `npm run test:browser` passed in installed Chrome at 390 × 844 with touch emulation and 1440 × 900 on desktop. Both runs verified guest ID continuity, beginner practice, a reviewed roster and audit, a lineup recommendation using the manager’s estimates, player search and dated statistics, light and dark preferences across reloads, saving the original guest ID, recovery, and deletion. The player card and chat label dated results as observations. The lineup form asks for the manager’s own estimates.
 
+### Hosting behind HTTPS
+
+The server listens on loopback only. To serve testers, run a reverse proxy on the same machine that terminates TLS, preserves the `Host` header and appends `X-Forwarded-For`, then start with `GAMEDAY_ORIGIN=https://your.domain`. This accepts that host and origin, marks session cookies `Secure`, rate-limits each client separately and uses the origin in reminder links.
+
 ### macOS startup and Google sign-in
 
 An npm failure at `uv_cwd` occurs while Node resolves the shell directory. Open a fresh terminal, run `cd ~`, then enter the checkout again. Verify access with `/bin/pwd -P` and `node -p 'process.cwd()'`. If macOS denies access to a checkout under Documents, enable Documents Folder for the terminal host under System Settings → Privacy & Security → Files & Folders. Quit and reopen that host. `./Start-GameDayIQ.command` installs missing dependencies, builds and starts the server on the existing database.

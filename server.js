@@ -18,13 +18,12 @@ import {
   enrichRoster,
   weeklyBrief,
   waiverShortlist,
-  installFeed,
 } from "./backend/database.js";
 import {
   googleSubject,
   sleeperDraft,
   classify,
-  fetchFeed,
+  refreshData,
 } from "./backend/providers.js";
 import {
   preferences,
@@ -171,7 +170,11 @@ export function service(
       return {...weekboard(db, data.week), rosterTeams: [...new Set(players.filter(p => p.nflId).map(p => teamFor.get(p.nflId)?.team).filter(Boolean))]};
     }
     if (action === "week")
-      return weeklyBrief(db, JSON.parse(profile.state).team, data.week);
+      return weeklyBrief(
+        db,
+        JSON.parse(profile.state).team,
+        data.week ?? weekboard(db).week,
+      );
     if (action === "challenge") {
       if (!clientId)
         throw failure(
@@ -386,8 +389,8 @@ export function service(
         process.env.GAMEDAY_SENDMAIL === "1" ? sendMail : null,
         origin,
       ),
-    refresh: async () =>
-      installFeed(db, await fetchFeed(Number(process.env.NFL_SEASON || 2026))),
+    refresh: () =>
+      refreshData(db, Number(process.env.NFL_SEASON || 2026), request),
     close: () => db.close(),
   };
 }
@@ -424,7 +427,16 @@ async function ocr(buffer) {
     child.stdin.end(buffer);
   });
 }
-export function createHandler(app, port) {
+// The public HTTPS origin served by a reverse proxy on this machine, if any.
+export function publicOrigin(value) {
+  if (!value) return null;
+  const url = new URL(value);
+  if (url.protocol !== "https:")
+    throw Error("GAMEDAY_ORIGIN must be an https origin.");
+  return url;
+}
+export function createHandler(app, port, origin = process.env.GAMEDAY_ORIGIN) {
+  const site = publicOrigin(origin);
   const dist = fileURLToPath(new URL("./dist/", import.meta.url));
   return async (req, res) => {
     const send = (code, body, type = "application/json") => {
@@ -438,7 +450,9 @@ export function createHandler(app, port) {
       res.end(body);
     };
     try {
+      const proxied = !!site && req.headers.host === site.host;
       if (
+        !proxied &&
         !["127.0.0.1:" + port, "localhost:" + port].includes(req.headers.host)
       )
         throw failure("Local connections only.", 403);
@@ -476,7 +490,8 @@ export function createHandler(app, port) {
         throw failure("Unknown route.", 404);
       if (
         req.headers.origin &&
-        req.headers.origin !== "http://" + req.headers.host
+        req.headers.origin !==
+          (proxied ? site.origin : "http://" + req.headers.host)
       )
         throw failure("Origin rejected.", 403);
       const action = req.url.slice(5),
@@ -498,7 +513,11 @@ export function createHandler(app, port) {
       const body = Buffer.concat(chunks);
       const context = {
         cookie: req.headers.cookie,
-        ip: req.socket.remoteAddress,
+        // Behind the proxy every socket is local. The proxy appends the real client last.
+        ip:
+          (proxied &&
+            req.headers["x-forwarded-for"]?.split(",").at(-1).trim()) ||
+          req.socket.remoteAddress,
         expectedProfileId: req.headers["x-expected-profile-id"],
       };
       if (isImage) {
@@ -519,7 +538,8 @@ export function createHandler(app, port) {
         action,
         data,
       });
-      if (setCookie) res.setHeader("Set-Cookie", setCookie);
+      if (setCookie)
+        res.setHeader("Set-Cookie", setCookie + (proxied ? "; Secure" : ""));
       send(200, JSON.stringify(result));
     } catch (err) {
       send(err.status || 400, JSON.stringify({
@@ -556,7 +576,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       setInterval(refresh, 6 * 3600000).unref();
       const brief = () =>
         app
-          .brief("http://127.0.0.1:" + port)
+          .brief(
+            publicOrigin(process.env.GAMEDAY_ORIGIN)?.origin ||
+              "http://127.0.0.1:" + port,
+          )
           .catch(() => console.warn("Briefing worker unavailable."));
       brief();
       setInterval(brief, 60000).unref();

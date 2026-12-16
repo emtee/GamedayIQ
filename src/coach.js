@@ -132,6 +132,9 @@ export function audit(team) {
   );
   return { ...reply, assessment: rosterTakeaway(team) };
 }
+// GameDayIQ has no injury or news source, so these must never be answered with statistics.
+export const asksAvailability =
+  /\b(injur\w*|hurt|healthy|health|questionable|doubtful|inactive|concussion|news)\b/i;
 export function respond(question, team, stage = "") {
   const q = question.toLowerCase().trim();
   if (
@@ -159,7 +162,12 @@ export function respond(question, team, stage = "") {
           : "Reedley offers a path to a bigger play, with more risk of a low score. Protecting a lead favors Lane’s steadier opportunities. If you were trailing, that tradeoff could change.",
       ["Try a practice lineup", "Explain scoring"],
     );
-  if (/catch me up|season|news|injur|current|standings/.test(q))
+  if (asksAvailability.test(q))
+    return answer(
+      "I don’t have a verified injury or news feed, so I can’t tell you who is hurt or will play. Check your league platform and the team’s official injury report before kickoff.",
+      ["Playoff checklist"],
+    );
+  if (/catch me up|season|current|standings/.test(q))
     return answer(
       "I don’t have a verified injury or news feed. In a season-long league, weekly head-to-head results determine playoff seeding under your league rules. Check the final regular-season week, tiebreakers and player bye weeks on your platform.",
       ["Playoff checklist", "Try a practice lineup"],

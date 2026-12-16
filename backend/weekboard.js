@@ -1,10 +1,21 @@
 import { readFileSync } from "node:fs";
-const calendar = JSON.parse(
+const bundled = JSON.parse(
   readFileSync(new URL("../data/kickoffs-2026.json", import.meta.url)),
 );
 
-function scheduledGames(feed) {
-  const dates = feed.season === calendar.season ? calendar.kickoffs : {};
+// The newer of the refreshed calendar and the bundled file, for the feed's season.
+function calendarFor(db, season) {
+  const saved = db
+    .prepare("SELECT retrieved,kickoffs FROM nfl_calendar WHERE season=?")
+    .get(season);
+  const file = season === bundled.season ? bundled : null;
+  return saved && !(file?.retrieved > saved.retrieved)
+    ? { retrieved: saved.retrieved, kickoffs: JSON.parse(saved.kickoffs) }
+    : file;
+}
+
+function scheduledGames(feed, calendar) {
+  const dates = calendar?.kickoffs ?? {};
   return JSON.parse(feed.games).map((g) => {
     const [day, time] =
       dates[
@@ -39,7 +50,7 @@ export function rosterMatchup(db, team, practice = false) {
         .filter((p) => ["starter", "bench"].includes(p.role) && p.nflId)
         .map((p) => ({ ...p, team: lookup.get(p.nflId)?.team }));
   const kickoff = (game) => game.day + " " + (game.time || "00:00");
-  const game = scheduledGames(feed)
+  const game = scheduledGames(feed, calendarFor(db, feed.season))
     .filter(
       (game) =>
         game.day &&
@@ -61,7 +72,8 @@ export function rosterMatchup(db, team, practice = false) {
 
 export function weekboard(db, selected, today = new Date()) {
   const feed = db.prepare("SELECT * FROM nfl_feed").get();
-  const games = scheduledGames(feed);
+  const calendar = calendarFor(db, feed.season);
+  const games = scheduledGames(feed, calendar);
   const date = new Intl.DateTimeFormat("en-CA", {
     timeZone: "America/New_York",
     year: "numeric",
@@ -103,7 +115,7 @@ export function weekboard(db, selected, today = new Date()) {
     weeks,
     source: feed.source,
     asOf: JSON.parse(feed.as_of),
-    calendarDate: feed.season === calendar.season ? calendar.retrieved : null,
+    calendarDate: calendar?.retrieved ?? null,
     games: games
       .filter((g) => g.week === week)
       .sort((a, b) =>
