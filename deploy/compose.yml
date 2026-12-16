@@ -1,0 +1,32 @@
+# Host networking: the app listens on loopback only, so Caddy must share the host's.
+name: gamedayiq
+services:
+  app:
+    build: ..
+    network_mode: host
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      PORT: "8765"
+      GAMEDAY_ORIGIN: https://${GAMEDAY_HOST:?set GAMEDAY_HOST in deploy/.env}
+    volumes:
+      - data:/var/lib/gameday
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8765/').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 30s
+    logging: &logging
+      options: { max-size: "5m", max-file: "3" }
+  proxy:
+    image: caddy:2
+    network_mode: host
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      GAMEDAY_HOST: ${GAMEDAY_HOST}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    logging: *logging
+volumes:
+  data:
+  caddy_data:

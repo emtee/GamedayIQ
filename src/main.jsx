@@ -428,6 +428,13 @@ function App() {
     [requestFailure, setRequestFailure] = useState(null),
     [loginError, setLoginError] = useState(""),
     [settings, showSettings] = useState(false),
+    [guestHidden, hideGuest] = useState(() => {
+      try {
+        return localStorage.getItem("gdiq-guest-notice") === "hidden";
+      } catch {
+        return false;
+      }
+    }),
     [code, setCode] = useState(""),
     [key, setKey] = useState(""),
     [deleting, setDeleting] = useState(false);
@@ -756,20 +763,40 @@ function App() {
                 </button>
               </section>
             )}
-            {!standalone && !account.googleLinked && (
-              <section className="guestSignIn" aria-label="Sign in">
-                <strong>{saved ? "Saved profile" : "Guest"}</strong>
-                <p>Sign in to save and recover your roster</p>
-                <a href="./privacy.html">Privacy and contact</a>
-                {account.googleEnabled && (
-                  <GoogleLogin
-                    key={signInAttempt}
-                    call={call}
-                    disabled={busy}
-                    signIn={signIn}
-                  />
-                )}
-              </section>
+            {home && !standalone && !account.googleLinked && !saved && !guestHidden && (
+              <aside className="guestNotice" aria-label="Guest session">
+                <Icon name="session" />
+                <div>
+                  <strong>You're browsing as a guest</strong>
+                  <p>Save your profile to keep your roster and pick it up again later.</p>
+                  <div className="guestActions">
+                    {account.googleEnabled ? (
+                      <GoogleLogin
+                        key={signInAttempt}
+                        call={call}
+                        disabled={busy}
+                        signIn={signIn}
+                      />
+                    ) : (
+                      <button onClick={() => showSettings(true)}>
+                        Save profile <Icon name="right" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <button
+                  className="noticeClose"
+                  aria-label="Dismiss guest notice"
+                  onClick={() => {
+                    hideGuest(true);
+                    try {
+                      localStorage.setItem("gdiq-guest-notice", "hidden");
+                    } catch {}
+                  }}
+                >
+                  <Icon name="close" />
+                </button>
+              </aside>
             )}
             <Appearance visible={settings} />
             {settings && (
@@ -782,12 +809,15 @@ function App() {
                     : "Your last 24 exchanges and confirmed roster stay in a private session. A recovery key lets you resume a saved profile. Anyone with the key can open it."}
                 </p>
                 {!standalone && (
-                  <p>
-                    <a href="./privacy.html">Privacy and contact</a>
-                  </p>
-                )}
-                {!standalone && (
                   <>
+                    {account.googleEnabled && !account.googleLinked && (
+                      <GoogleLogin
+                        key={signInAttempt}
+                        call={call}
+                        disabled={busy}
+                        signIn={signIn}
+                      />
+                    )}
                     {!saved && (
                       <>
                         <button
@@ -1019,6 +1049,12 @@ function App() {
                   ))}
                 </div>
               ))}
+            {(home || settings) && (
+              <div className="pageFooter" role="contentinfo">
+                {!standalone && <a href="./privacy.html">Privacy and contact</a>}
+                <span>© 2026 GameDayIQ</span>
+              </div>
+            )}
           </main>
         </IonContent>
         {!home && <footer>{composer}</footer>}

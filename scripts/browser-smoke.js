@@ -18,16 +18,18 @@ try {
     page.setDefaultTimeout(10000);
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
+    // The session cookie arrives with the first state reply, which a remote host delays.
+    const firstState = page.waitForResponse((r) => r.url().endsWith("/api/state"));
     await page.goto(process.env.GAMEDAY_TEST_URL || "http://127.0.0.1:8765");
+    await firstState;
     await page.locator('html[data-theme="dark"]').waitFor();
     await page.getByText("Your football questions will appear here.").waitFor();
     const click = (name) =>
       page.getByRole("button", { name, exact: true }).click();
     const select = (name, value) =>
       page.getByRole("combobox", { name, exact: true }).selectOption(value);
-    const guestLabel = page.getByText("Guest", { exact: true });
-    await guestLabel.waitFor();
-    await page.getByText("Sign in to save and recover your roster", { exact: true }).waitFor();
+    await page.getByRole("complementary", { name: "Guest session" }).waitFor();
+    await page.getByRole("contentinfo").getByRole("link", { name: "Privacy and contact" }).waitFor();
     const sessionCookie = async () => (await context.cookies()).find(({ name }) => name === "gdiq")?.value;
     await click("My session");
     await page.getByRole("button", { name: "Save this profile", exact: true }).waitFor();
@@ -144,7 +146,6 @@ try {
     await page
       .getByRole("button", { name: "Save this profile", exact: true })
       .waitFor();
-    await guestLabel.waitFor();
     assert.notEqual(await sessionCookie(), guest);
     const signedOutGuest = await sessionCookie();
     await click("Close");
@@ -165,7 +166,6 @@ try {
     await page
       .getByRole("button", { name: "Save this profile", exact: true })
       .waitFor();
-    await guestLabel.waitFor();
     assert.notEqual(await sessionCookie(), restored);
     await page.getByLabel("Recovery key", { exact: true }).fill(recovery);
     await click("Resume saved profile");

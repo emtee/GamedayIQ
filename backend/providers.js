@@ -1,5 +1,5 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { normalize } from "./normalize.js";
+import { normalize, parseCsv } from "./normalize.js";
 import { installCalendar, installFeed } from "./database.js";
 const googleKeys = createRemoteJWKSet(
   new URL("https://www.googleapis.com/oauth2/v3/certs"),
@@ -38,40 +38,48 @@ export async function json(url, request = fetch) {
     );
   return res.json();
 }
-export async function fetchFeed(season, request = fetch) {
-  const base =
-    "https://raw.githubusercontent.com/antonwilms/sleeper-dashboard-data/main/nflverse/";
-  return normalize(
-    ...(await Promise.all(
-      ["roster", "gamelogs", "schedule"].map((f) =>
-        json(base + f + "/" + season + ".json", request),
-      ),
-    )),
-  );
-}
-export async function fetchCalendar(season, request = fetch) {
-  const res = await request(
-    "https://raw.githubusercontent.com/nflverse/nfldata/master/data/games.csv",
-    { signal: AbortSignal.timeout(20000) },
-  );
+const RELEASES = "https://github.com/nflverse/nflverse-data/releases/download/";
+const GAMES = RELEASES + "schedules/games.csv";
+// Returns the body and when the provider last changed it (or now, if unknown).
+async function text(url, request) {
+  const res = await request(url, { signal: AbortSignal.timeout(30000) });
   if (!res.ok)
     throw Error(
       "Data provider returned " + res.status + ". Please retry later.",
     );
-  const [header, ...lines] = (await res.text()).trim().split(/\r?\n/);
-  // Every column read here precedes the file's free-text fields.
-  const columns = header.replaceAll('"', "").split(",");
+  const modified = Date.parse(res.headers?.get?.("last-modified"));
+  return {
+    body: await res.text(),
+    at: new Date(Number.isFinite(modified) ? modified : Date.now()).toISOString(),
+  };
+}
+export async function fetchFeed(season, request = fetch) {
+  const [roster, stats, games] = await Promise.all(
+    [
+      RELEASES + "rosters/roster_" + season + ".csv",
+      RELEASES + "stats_player/stats_player_week_" + season + ".csv",
+      GAMES,
+    ].map((u) => text(u, request)),
+  );
+  return normalize(
+    season,
+    parseCsv(roster.body),
+    parseCsv(stats.body),
+    parseCsv(games.body),
+    { rosters: roster.at, stats: stats.at, schedule: games.at },
+  );
+}
+export async function fetchCalendar(season, request = fetch) {
+  const { body } = await text(GAMES, request);
   const kickoffs = {};
-  for (const line of lines) {
-    const cells = line.replaceAll('"', "").split(",");
-    const cell = (name) => cells[columns.indexOf(name)];
-    if (cell("season") !== String(season) || cell("game_type") !== "REG")
-      continue;
-    const day = cell("gameday"),
-      time = cell("gametime");
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !/^(\d{2}:\d{2})?$/.test(time))
+  for (const g of parseCsv(body)) {
+    if (g.season !== String(season) || g.game_type !== "REG") continue;
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(g.gameday) ||
+      !/^(\d{2}:\d{2})?$/.test(g.gametime)
+    )
       throw Error("Unexpected NFL calendar format");
-    kickoffs[cell("game_id")] = [day, time];
+    kickoffs[g.game_id] = [g.gameday, g.gametime];
   }
   // A full regular season has 272 games; fewer suggests a truncated download.
   if (Object.keys(kickoffs).length < 272)
