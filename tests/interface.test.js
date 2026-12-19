@@ -145,7 +145,7 @@ test("rendered guest, practice, import, feedback and save controls", async () =>
     await click("Save this profile");
     assert.match(
       w.document.querySelector("code").textContent,
-      /^[a-f0-9]{64}$/,
+      /^[a-z]+-[a-z]+-[a-z]+-\d{4}$/,
     );
   } finally {
     dom.window.close();
