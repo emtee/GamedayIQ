@@ -86,3 +86,6 @@ Review fixes: the Insights query uses named SQLite parameters (positional number
 
 Verified on Node 22.14.0 and 22.23.5: production build, 21 Node tests and the HTTP smoke tests. Chrome journeys, including the Insights journey, passed at 390 × 844 and 1440 × 900.
 
+
+### 2026-12-19 · Readable recovery keys
+New recovery keys read like `swift-golden-linebacker-4821`: two adjectives, a football position and four digits, about 2^34 combinations. Resume accepts any case and spaces in place of hyphens, and older hex keys still work. Ten failed attempts from one address pause recovery for that address until the hour turns. Added a server test for the format, loose typing and the attempt limit.
