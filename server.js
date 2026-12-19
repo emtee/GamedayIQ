@@ -42,6 +42,7 @@ import {
   sendMail,
   unsubscribe,
 } from "./backend/briefings.js";
+import { recoveryKey, normalizeKey } from "./backend/recovery.js";
 const verifiedLogin = Symbol("verified Google identity");
 const hash = (s) => createHash("sha256").update(s).digest("hex");
 const token = () => randomBytes(32).toString("hex");
@@ -71,6 +72,8 @@ export function service(
     limits.set(name, (limits.get(name) || 0) + 1);
     if (limits.get(name) > max) throw failure("Pause a moment and retry.", 429);
   }
+  // Failed recovery-key attempts per address, reset each hour.
+  const misses = new Map();
   function session(owner) {
     const key = token();
     db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(
@@ -121,12 +124,23 @@ export function service(
     }
     let setCookie, recovery;
     if (action === "resume") {
+      const hour = Math.floor(Date.now() / 3600000);
+      const miss = misses.get(ip);
+      if (miss?.hour === hour && miss.count >= 10)
+        throw failure("Too many recovery attempts. Try again in an hour.", 429);
       const saved =
         typeof data.code === "string" &&
         db
           .prepare("SELECT * FROM profiles WHERE recovery=?")
-          .get(hash(data.code.trim()));
-      if (!saved) throw failure("That recovery key was not recognized.", 401);
+          .get(hash(normalizeKey(data.code)));
+      if (!saved) {
+        if (misses.size > 10000) misses.clear();
+        misses.set(ip, {
+          hour,
+          count: miss?.hour === hour ? miss.count + 1 : 1,
+        });
+        throw failure("That recovery key was not recognized.", 401);
+      }
       db.prepare("DELETE FROM sessions WHERE key=?").run(key);
       profile = saved;
       setCookie = session(saved.id);
@@ -270,7 +284,7 @@ export function service(
     if (action === "save") {
       if (profile.recovery || linked())
         throw failure("This profile already has a recovery key.");
-      recovery = token();
+      recovery = recoveryKey();
       profile.recovery = hash(recovery);
       db.prepare("UPDATE profiles SET recovery=? WHERE id=?").run(
         profile.recovery,

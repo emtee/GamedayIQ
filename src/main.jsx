@@ -834,6 +834,8 @@ function App() {
                           Recovery key
                           <input
                             type="password"
+                            placeholder="e.g. swift-golden-linebacker-4821"
+                            autoCapitalize="none"
                             value={code}
                             onChange={(e) => setCode(e.target.value)}
                           />

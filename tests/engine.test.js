@@ -56,6 +56,33 @@ test("private context survives save and resume and is removed by deletion", () =
     app.close();
   }
 });
+test("readable recovery keys resume loosely typed and limit failed guesses", () => {
+  const app = service(":memory:");
+  const api = (action, cookie, data, ip) =>
+    app.handle({ action, cookie, data, ip });
+  try {
+    const a = api("state").setCookie;
+    const key = api("save", a).recovery;
+    assert.match(key, /^[a-z]+-[a-z]+-[a-z]+-\d{4}$/);
+    api("logout", a);
+    const b = api("state").setCookie;
+    const loose = "  " + key.toUpperCase().replaceAll("-", " ") + " ";
+    assert.ok(api("resume", b, { code: loose }).setCookie);
+    const c = api("state").setCookie;
+    for (let i = 0; i < 10; i++)
+      assert.throws(
+        () => api("resume", c, { code: "wrong-guess-" + i }, "203.0.113.9"),
+        /not recognized/,
+      );
+    assert.throws(
+      () => api("resume", c, { code: key }, "203.0.113.9"),
+      /Too many recovery attempts/,
+    );
+    assert.ok(api("resume", c, { code: key }, "203.0.113.10").setCookie);
+  } finally {
+    app.close();
+  }
+});
 test("bounded guest request rate", () => {
   const app = service(":memory:");
   try {
